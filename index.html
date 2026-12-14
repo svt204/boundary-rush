@@ -1563,13 +1563,13 @@ for(const p of allPlayers())Object.assign(p,batVs(p.name,p.c));
 const CAP_STYLE={calm:'Calm',fiery:'Fiery',tactician:'Tactician'};
 const CAP_DESC={calm:'Steadies the side when wickets fall',fiery:'Lifts the team after every breakthrough',tactician:'Sharper bowling changes and plans'};
 const CAPTAINS={/* name: [leadership, style, armband effect on own form] */
- 'Rohit Sharma':[88,'calm',0],'Shubman Gill':[80,'tactician',-1],'Suryakumar Yadav':[82,'fiery',-1],'Virat Kohli':[85,'fiery',1],'Hardik Pandya':[78,'fiery',0],'Shreyas Iyer':[84,'calm',2],'Rishabh Pant':[74,'fiery',-1],'KL Rahul':[74,'calm',-1],'Axar Patel':[74,'calm',1],'Ruturaj Gaikwad':[76,'calm',0],'Sanju Samson':[76,'calm',0],'Jasprit Bumrah':[80,'tactician',0],'Ajinkya Rahane':[82,'calm',1],
+ 'Rohit Sharma':[88,'calm',0],'Shubman Gill':[80,'tactician',-1],'Suryakumar Yadav':[82,'fiery',-1],'Virat Kohli':[85,'fiery',1],'Hardik Pandya':[78,'fiery',0],'Shreyas Iyer':[84,'calm',2],'Rishabh Pant':[74,'fiery',-1],'KL Rahul':[74,'calm',-1],'Axar Patel':[74,'calm',1],'Ruturaj Gaikwad':[76,'calm',0],'Sanju Samson':[76,'calm',0],'Jasprit Bumrah':[80,'tactician',0],'Ajinkya Rahane':[82,'calm',1],'Rajat Patidar':[87,'calm',1],'Riyan Parag':[72,'fiery',0],'Rinku Singh':[72,'calm',0],'Faf du Plessis':[84,'calm',0],'Nicholas Pooran':[76,'fiery',0],
  'Pat Cummins':[90,'tactician',2],'Steve Smith':[86,'tactician',1],'Mitchell Marsh':[82,'calm',1],'Travis Head':[72,'fiery',0],'Alex Carey':[70,'calm',0],
  'Ben Stokes':[92,'fiery',1],'Harry Brook':[80,'fiery',0],'Jos Buttler':[78,'calm',-2],'Joe Root':[80,'calm',-1],'Ollie Pope':[70,'calm',-1],
  'Temba Bavuma':[85,'calm',2],'Aiden Markram':[82,'tactician',0],'Keshav Maharaj':[74,'tactician',0],'Kagiso Rabada':[72,'fiery',0],
  'Kane Williamson':[88,'calm',0],'Tom Latham':[80,'tactician',0],'Mitchell Santner':[80,'tactician',1],'Tim Southee':[78,'calm',0],
  'Charith Asalanka':[76,'calm',1],'Dhananjaya de Silva':[72,'calm',0],'Kusal Mendis':[72,'fiery',0],'Angelo Mathews':[78,'calm',0],
- 'Shan Masood':[70,'calm',-1],'Mohammad Rizwan':[76,'fiery',0],'Salman Agha':[74,'calm',1],'Babar Azam':[72,'calm',-2],'Shaheen Shah Afridi':[70,'fiery',-1],
+ 'Shan Masood':[70,'calm',-1],'Mohammad Rizwan':[76,'fiery',0],'Salman Ali Agha':[74,'calm',1],'Babar Azam':[72,'calm',-2],'Shaheen Shah Afridi':[70,'fiery',-1],
  'Shai Hope':[75,'calm',1],'Roston Chase':[72,'calm',0],'Rovman Powell':[74,'fiery',0],'Kraigg Brathwaite':[70,'calm',-1],
  'Najmul Hossain Shanto':[72,'calm',-1],'Mehidy Hasan Miraz':[72,'calm',0],'Litton Das':[70,'calm',0],
  'Hashmatullah Shahidi':[76,'calm',1],'Rashid Khan':[84,'fiery',0],
@@ -2625,7 +2625,7 @@ const CAR = (() => {
     SL: { TEST: 'Dhananjaya de Silva', ODI: 'Kusal Mendis', T20: 'Charith Asalanka' }, PAK: { TEST: 'Shan Masood', ODI: 'Shaheen Shah Afridi', T20: 'Salman Agha' }, WI: { TEST: 'Roston Chase', ODI: 'Shai Hope', T20: 'Shai Hope' },
     BAN: { TEST: 'Najmul Hossain Shanto', ODI: 'Mehidy Hasan Miraz', T20: 'Litton Das' }, AFG: { TEST: 'Hashmatullah Shahidi', ODI: 'Hashmatullah Shahidi', T20: 'Rashid Khan' },
     ZIM: { TEST: 'Craig Ervine', ODI: 'Craig Ervine', T20: 'Sikandar Raza' }, IRE: { TEST: 'Andrew Balbirnie', ODI: 'Paul Stirling', T20: 'Paul Stirling' }, NED: { TEST: 'Scott Edwards', ODI: 'Scott Edwards', T20: 'Scott Edwards' } };
-  const REAL_IPL_CAPT = { MI: 'Hardik Pandya', GT: 'Shubman Gill', PBKS: 'Shreyas Iyer', SRH: 'Pat Cummins', RCB: 'Rajat Patidar', CSK: 'Ruturaj Gaikwad', DC: 'Axar Patel' };
+  const REAL_IPL_CAPT = { MI: 'Hardik Pandya', GT: 'Shubman Gill', PBKS: 'Shreyas Iyer', SRH: 'Pat Cummins', RCB: 'Rajat Patidar', CSK: 'Ruturaj Gaikwad', DC: 'Axar Patel', RR: 'Riyan Parag', KKR: 'Rinku Singh', LSG: 'Aiden Markram' };
   function defaultCapt(C, f) {
     const ps = capPool(C, f).map(n => wp(C, n)).filter(p => p && !p.retired);
     const sc = p => capOf(p.name).lead + (CAPTAINS[p.name] ? 8 : 0) + primary(p) * .25 + Math.min(p.age || 25, 34) * .3;
