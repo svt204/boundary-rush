@@ -58,7 +58,7 @@ input[type=checkbox]{width:22px;height:22px;accent-color:#ffcf40}
 .mvs{display:flex;flex-direction:column;gap:3px}.mvs .mv{height:22px;width:30px;font-size:10px}.prow .rt.w{width:52px}
 .mv.add{width:auto;padding:0 8px;font-weight:700;color:#ffcf40}
 .btn[disabled]{opacity:.4}
-.sticky{position:sticky;top:0;background:#07090d;z-index:5;padding:6px 0 2px;margin:0 -2px}
+.sticky{position:sticky;top:env(safe-area-inset-top);background:#07090d;z-index:5;padding:6px 0 2px;margin:0 -2px}
 .meter{display:flex;align-items:center;gap:8px;font-size:12px;color:#8d98a6;margin:4px 0 8px}.meter i{flex:1;height:8px;background:#0d1218;border-radius:5px;overflow:hidden;display:block}.meter i i{display:block;height:100%}.meter b{color:#f3f5f8;min-width:24px;text-align:right}
 b.up,.newsl.up{color:#22e3a3}b.dn,.newsl.dn{color:#ff8a8a}em.inj{color:#ff8a8a;font-style:normal;font-weight:700}.tag{font-size:11px;color:#8d98a6}
 .newsl{font-size:13.5px;padding:7px 2px;border-bottom:1px solid #1a222c;line-height:1.35}.mini{font-size:12.5px;color:#c9d1da;padding:3px 0}
@@ -277,6 +277,8 @@ i.cap{font-style:normal;color:var(--acc);font-weight:800;font-size:12px}
 .caprow label{font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.7px;font-weight:700}.caprow select{margin-top:4px;min-height:42px;padding:8px;font-size:14px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
+/* home-screen web app: the status bar is transparent, so give it a solid backdrop and let content scroll beneath it */
+body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top);background:rgba(7,9,13,.94);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);z-index:29;pointer-events:none}
 /* ============ 0.7.4: save transfer (all sizes) ============ */
 textarea.code{display:block;width:100%;min-height:120px;margin:6px 0 8px;background:var(--s2);color:var(--tx);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;user-select:text;-webkit-user-select:text;resize:vertical}
 .filebtn{position:relative;overflow:hidden;cursor:pointer}.filebtn input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
