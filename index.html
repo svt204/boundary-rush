@@ -2853,7 +2853,7 @@ const ENG = (() => {
     e += (p.bform || 0) * FORM_W * .5;
     e += ((p.conf == null ? 50 : p.conf) - 50) * CONF_W;
     e += m.teams[inn.bowl].tacB || 0;
-    e += phTr(m, inn, p, 'PMD');
+    e += phTr(m, inn, p, 'PMD') + pressAdj(m, inn, p);
     return e;
   }
   let FORM_W = 2, CONF_W = .12; // 0.8.8: form and confidence count double (were 1 and .06)
@@ -2861,7 +2861,7 @@ const ENG = (() => {
   const SPEC = { r: { TEST: 3, ODI: -2, T20: -6 }, w: { TEST: -5, ODI: 1, T20: 1 }, s: { TEST: -8, ODI: -3, T20: 3 } };
   const FIDX = { TEST: 0, ODI: 1, T20: 2 };
   const specAdj = (m, p, k) => { const a = k ? p.fw : p.fb; return a ? (a[FIDX[m.format]] || 0) : 0; };
-  function batEff(m, p) { const c = CAL[m.format].c; return 60 + (p.bat + (p.bat > 40 ? specAdj(m, p, 0) : 0) - 60) * c + (p.form || 0) * FORM_W + ((p.conf == null ? 50 : p.conf) - 50) * CONF_W + phTr(m, cur(m), p, 'haf'); }
+  function batEff(m, p) { const c = CAL[m.format].c; return 60 + (p.bat + (p.bat > 40 ? specAdj(m, p, 0) : 0) - 60) * c + (p.form || 0) * FORM_W + ((p.conf == null ? 50 : p.conf) - 50) * CONF_W + phTr(m, cur(m), p, 'haf') + pressAdj(m, cur(m), p); }
 
   /* ------------------------------------------------------------ AI */
   function aiAgg(m) {
@@ -3117,6 +3117,19 @@ const ENG = (() => {
   /* traits from real career records (PTRAITS in the game data): c converts starts, v senior pro, n newcomer, e keeps it tight, s strike bowler */
   // phase specialists: better in their own part of a limited-overs innings, ordinary outside it
   const PH_TR = 2.5, phTr = (m, inn, p, codes) => { const ph = inn ? phaseOf(m, inn) : -1; return ph >= 0 && trOf(p.name).includes(codes[ph]) ? PH_TR : 0; };
+  /* pressure: a tight finish (the last eight overs of a T20 chase or fifteen of an ODI chase while it is still alive, or the last 80 runs of a Test chase) and big matches (m.big: knockouts and finals) */
+  function isTight(m, inn) {
+    if (!inn || !inn.target) return false; const F = FMT[m.format], need = inn.target - inn.runs; if (need <= 0) return false;
+    if (!F.quota) return need <= 80;
+    if (inn.overNo < F.death - (m.format === 'T20' ? 3 : 5)) return false; const left = F.overs * 6 - inn.balls; if (left <= 0) return false;
+    const rrr = need * 6 / left, par = m.format === 'T20' ? 9.5 : 7.5; return rrr >= par * .5 && rrr <= par * 1.7;
+  }
+  const pressOf = n => { const r = typeof PRESS_REAL !== 'undefined' && PRESS_REAL[n]; if (r) return r[0];
+    let h = 7; for (let i = 0; i < n.length; i++) h = (h * 31 + n.charCodeAt(i)) % 1000003; h %= 100; // the game's own call for players with no long record: fixed by name, hidden until seen
+    const k = h < 8 ? 'k' : h < 15 ? 'g' : h < 25 ? 'j' : 'o'; return k === 'j' && trOf(n).includes('v') ? 'o' : k; };
+  const PRESS_ON = !(typeof process !== 'undefined' && process.env && process.env.NO_PRESS);
+  function pressAdj(m, inn, p) { if (!PRESS_ON || (!m.big && !(inn && inn.target))) return 0; const k = pressOf(p.name); if (k === 'o') return 0; const t = isTight(m, inn);
+    return k === 'k' ? (t ? 6 : 0) : k === 'g' ? (m.big ? 3.5 : 0) : Math.max(-7, (t ? -6 : 0) + (m.big ? -3 : 0)); }
   const trOf = n => (typeof PTRAITS !== 'undefined' && PTRAITS[n]) || '';
   const confSwing = (n, d) => { const t = trOf(n); return d < 0 && t.includes('v') ? d * .6 : t.includes('n') ? d * 1.3 : d; }; // seniors shrug off a bad ball; newcomers ride every one
   const natAgg = p => p.st === 'x' ? 4.2 : p.st === 'a' ? 1.9 : 3;
@@ -3159,6 +3172,7 @@ const ENG = (() => {
     for (let g = 0, d; (d = needDecision(m)) && g < 5; g++) { if (isHuman(m, d.team)) return { pending: d }; resolveAI(m); if (m.result) return null; }
     if (m.result) return null;
     const inn = cur(m), F = FMT[m.format], bi = m.teams[inn.bat], bo = m.teams[inn.bowl];
+    if (isTight(m, inn)) { const pb = m.pb = m.pb || {}, a = bi.xi[inn.str].name; pb[a] = (pb[a] || 0) + 1; pb[inn.cur] = (pb[inn.cur] || 0) + 1; }
     const c = inn.card[inn.str], bp = bi.xi[inn.str], wp = P(m, inn.bowl, inn.cur), bw = inn.bowlers[inn.cur];
     const plan = manA(m, inn.bat) ? m.tac[inn.bat].agg : aiAgg(m);
     const a = clamp(plan * .7 + natAgg(bp) * .3, 1, 5); // batters play partly their own way
@@ -3342,7 +3356,7 @@ const ENG = (() => {
   function prepare(m) { for (let g = 0; g < 6; g++) { if (m.result) return null; const d = needDecision(m); if (!d) return null; if (isHuman(m, d.team)) return d; resolveAI(m); } return m.pending; }
   function setRng(f) { R = f; }
   return { dayLen, setTB: v => { E_TB = v; }, natAgg, CAL, PITCH, PHASE, LEAGUE, CHASE, FMT, AGG_NAME, FIELD_NAME, POS, PRESET, maxDeep, fieldMult, canChangeBowler, unsetBowler, newMatch, ball, simOver, simUntil, setBowler, setBatter, declare, takeNewBall, decideFollowOn,
-    eligible, prepare, aiBowler, aiAgg, aiField, wicketWorth, setCapNoise: x => { CAP_NOISE = x; }, cur, teamTotal, ovStr, dismissal, bowlEff, isHuman, oversLeftInMatch, setRng, resolveAI, summary };
+    eligible, prepare, pressOf, isTight, aiBowler, aiAgg, aiField, wicketWorth, setCapNoise: x => { CAP_NOISE = x; }, cur, teamTotal, ovStr, dismissal, bowlEff, isHuman, oversLeftInMatch, setRng, resolveAI, summary };
 })();
 
 
@@ -3437,6 +3451,8 @@ const DELTA_V10 = {"Rahul Tripathi":[15,-31],"Ayush Badoni":[7,-45],"Jitesh Shar
 // 0.8.9: phase specialists from Cricsheet ball-by-ball data, IPL and men's T20Is 2022 to 2026 (stats/phase). Codes: P M D bowling in the powerplay, middle, death; h a f batting
 const PHASE_TR = {"Shubman Gill":[["a","out 32 times in 1145 balls in the middle overs at a strike rate of 154 (IPL and T20Is since 2022)"]],"Bhuvneshwar Kumar":[["P","economy 7.11 and 63 wickets from 238 overs in the powerplay (IPL and T20Is since 2022)"]],"Josh Hazlewood":[["P","economy 7.21 and 50 wickets from 151 overs in the powerplay (IPL and T20Is since 2022)"]],"Krunal Pandya":[["M","economy 7.32 and 44 wickets from 156 overs in the middle overs (IPL and T20Is since 2022)"]],"Jason Holder":[["M","economy 7.67 and 47 wickets from 137 overs in the middle overs (IPL and T20Is since 2022)"]],"Venkatesh Iyer":[["a","out 13 times in 437 balls in the middle overs at a strike rate of 144 (IPL and T20Is since 2022)"]],"Virat Kohli":[["a","out 34 times in 1190 balls in the middle overs at a strike rate of 130 (IPL and T20Is since 2022)"]],"Tim David":[["f","strike rate 198 from 619 balls in the death overs (IPL and T20Is since 2022)"]],"Mitchell Marsh":[["h","strike rate 154 from 1110 balls in the powerplay (IPL and T20Is since 2022)"]],"Jasprit Bumrah":[["D","economy 7.23 and 51 wickets from 111 overs in the death overs (IPL and T20Is since 2022)"]],"Josh Inglis":[["h","strike rate 169 from 377 balls in the powerplay (IPL and T20Is since 2022)"]],"Nicholas Pooran":[["h","strike rate 160 from 412 balls in the powerplay (IPL and T20Is since 2022)"]],"Will Jacks":[["h","strike rate 155 from 326 balls in the powerplay (IPL and T20Is since 2022)"]],"Corbin Bosch":[["D","economy 8.16 and 15 wickets from 35 overs in the death overs (IPL and T20Is since 2022)"]],"Ryan Rickelton":[["h","strike rate 152 from 587 balls in the powerplay (IPL and T20Is since 2022)"]],"Tilak Varma":[["f","strike rate 194 from 586 balls in the death overs (IPL and T20Is since 2022)"]],"Naman Dhir":[["f","strike rate 201 from 180 balls in the death overs (IPL and T20Is since 2022)"]],"Sanju Samson":[["h","strike rate 150 from 976 balls in the powerplay (IPL and T20Is since 2022)"]],"Ruturaj Gaikwad":[["a","out 24 times in 742 balls in the middle overs at a strike rate of 140 (IPL and T20Is since 2022)"]],"Lungi Ngidi":[["D","economy 8.96 and 23 wickets from 47 overs in the death overs (IPL and T20Is since 2022)"]],"Kuldeep Yadav":[["M","economy 7.74 and 101 wickets from 287 overs in the middle overs (IPL and T20Is since 2022)"]],"KL Rahul":[["a","out 25 times in 867 balls in the middle overs at a strike rate of 152 (IPL and T20Is since 2022)"]],"David Miller":[["a","out 29 times in 921 balls in the middle overs at a strike rate of 130 (IPL and T20Is since 2022)"]],"Craig Overton":[["M","economy 7.56 and 24 wickets from 58 overs in the middle overs (IPL and T20Is since 2022)"]],"Tristan Stubbs":[["f","strike rate 185 from 487 balls in the death overs (IPL and T20Is since 2022)"]],"Ashutosh Sharma":[["f","strike rate 192 from 217 balls in the death overs (IPL and T20Is since 2022)"]],"Devon Conway":[["a","out 18 times in 729 balls in the middle overs at a strike rate of 150 (IPL and T20Is since 2022)"]],"Phil Salt":[["h","strike rate 163 from 1108 balls in the powerplay (IPL and T20Is since 2022)"]],"Matheesha Pathirana":[["D","economy 9.27 and 46 wickets from 87 overs in the death overs (IPL and T20Is since 2022)"]],"Yashasvi Jaiswal":[["h","strike rate 164 from 1186 balls in the powerplay (IPL and T20Is since 2022)"]],"Vaibhav Suryavanshi":[["h","strike rate 219 from 416 balls in the powerplay (IPL and T20Is since 2022)"]],"Shimron Hetmyer":[["h","strike rate 158 from 175 balls in the powerplay (IPL and T20Is since 2022)"]],"Shashank Singh":[["f","strike rate 195 from 262 balls in the death overs (IPL and T20Is since 2022)"]],"Sherfane Rutherford":[["f","strike rate 182 from 368 balls in the death overs (IPL and T20Is since 2022)"]],"Priyansh Arya":[["h","strike rate 191 from 355 balls in the powerplay (IPL and T20Is since 2022)"]],"Prabhsimran Singh":[["h","strike rate 155 from 722 balls in the powerplay (IPL and T20Is since 2022)"]],"Shreyas Iyer":[["a","out 37 times in 1182 balls in the middle overs at a strike rate of 149 (IPL and T20Is since 2022)"]],"Marcus Stoinis":[["f","strike rate 189 from 419 balls in the death overs (IPL and T20Is since 2022)"]],"Harpreet Brar":[["M","economy 7.55 and 26 wickets from 80 overs in the middle overs (IPL and T20Is since 2022)"]],"Glenn Maxwell":[["h","strike rate 153 from 204 balls in the powerplay (IPL and T20Is since 2022)"]],"Wanindu Hasaranga":[["M","economy 7.73 and 104 wickets from 287 overs in the middle overs (IPL and T20Is since 2022)"]],"Liam Livingstone":[["f","strike rate 204 from 301 balls in the death overs (IPL and T20Is since 2022)"]],"Cameron Green":[["h","strike rate 158 from 322 balls in the powerplay (IPL and T20Is since 2022)"]],"Michael Bracewell":[["P","economy 6.78 and 16 wickets from 32 overs in the powerplay (IPL and T20Is since 2022)"]],"Jonny Bairstow":[["h","strike rate 153 from 371 balls in the powerplay (IPL and T20Is since 2022)"]],"Mitchell Santner":[["M","economy 7.17 and 77 wickets from 264 overs in the middle overs (IPL and T20Is since 2022)"]],"Nuwan Thushara":[["P","economy 7.74 and 28 wickets from 79 overs in the powerplay (IPL and T20Is since 2022)"]],"Sunil Narine":[["M","economy 6.77 and 40 wickets from 185 overs in the middle overs (IPL and T20Is since 2022)"],["h","strike rate 165 from 315 balls in the powerplay (IPL and T20Is since 2022)"]],"Andre Russell":[["f","strike rate 188 from 343 balls in the death overs (IPL and T20Is since 2022)"]],"Rinku Singh":[["f","strike rate 191 from 606 balls in the death overs (IPL and T20Is since 2022)"]],"Glenn Phillips":[["f","strike rate 196 from 290 balls in the death overs (IPL and T20Is since 2022)"]],"Donovan Ferreira":[["f","strike rate 214 from 140 balls in the death overs (IPL and T20Is since 2022)"]],"Tim Seifert":[["h","strike rate 155 from 709 balls in the powerplay (IPL and T20Is since 2022)"]],"Rovman Powell":[["f","strike rate 187 from 558 balls in the death overs (IPL and T20Is since 2022)"]],"Pat Cummins":[["M","economy 7.55 and 24 wickets from 71 overs in the middle overs (IPL and T20Is since 2022)"]],"Travis Head":[["h","strike rate 177 from 1028 balls in the powerplay (IPL and T20Is since 2022)"]],"Abhishek Sharma":[["h","strike rate 181 from 1551 balls in the powerplay (IPL and T20Is since 2022)"]],"Mustafizur Rahman":[["M","economy 6.89 and 28 wickets from 95 overs in the middle overs (IPL and T20Is since 2022)"]],"Heinrich Klaasen":[["f","strike rate 192 from 433 balls in the death overs (IPL and T20Is since 2022)"]],"Alzarri Joseph":[["D","economy 9.06 and 32 wickets from 73 overs in the death overs (IPL and T20Is since 2022)"]],"Sikandar Raza":[["M","economy 7.07 and 53 wickets from 217 overs in the middle overs (IPL and T20Is since 2022)"]],"Jake Fraser-McGurk":[["h","strike rate 183 from 233 balls in the powerplay (IPL and T20Is since 2022)"]],"Harry Brook":[["h","strike rate 154 from 296 balls in the powerplay (IPL and T20Is since 2022)"]],"Obed McCoy":[["P","economy 7.68 and 12 wickets from 38 overs in the powerplay (IPL and T20Is since 2022)"]],"Nathan Ellis":[["P","economy 7.58 and 23 wickets from 53 overs in the powerplay (IPL and T20Is since 2022)"]],"Adil Rashid":[["M","economy 7.37 and 74 wickets from 256 overs in the middle overs (IPL and T20Is since 2022)"]],"Blessing Muzarabani":[["P","economy 6.70 and 38 wickets from 111 overs in the powerplay (IPL and T20Is since 2022)"]],"Mohammad Nawaz":[["M","economy 7.19 and 47 wickets from 134 overs in the middle overs (IPL and T20Is since 2022)"]],"Haris Rauf":[["D","economy 8.80 and 35 wickets from 71 overs in the death overs (IPL and T20Is since 2022)"]],"Richard Ngarava":[["P","economy 7.14 and 31 wickets from 115 overs in the powerplay (IPL and T20Is since 2022)"]],"Shaheen Shah Afridi":[["D","economy 8.51 and 36 wickets from 61 overs in the death overs (IPL and T20Is since 2022)"]],"Janco Smit":[["P","economy 7.46 and 14 wickets from 39 overs in the powerplay (IPL and T20Is since 2022)"]],"Liam Dawson":[["P","economy 7.30 and 10 wickets from 30 overs in the powerplay (IPL and T20Is since 2022)"]],"Shadab Khan":[["f","strike rate 193 from 173 balls in the death overs (IPL and T20Is since 2022)"]],"Tanzid Hasan":[["a","out 10 times in 351 balls in the middle overs at a strike rate of 146 (IPL and T20Is since 2022)"]],"Saim Ayub":[["M","economy 6.67 and 18 wickets from 55 overs in the middle overs (IPL and T20Is since 2022)"]],"Abrar Ahmed":[["M","economy 6.40 and 31 wickets from 93 overs in the middle overs (IPL and T20Is since 2022)"]],"Tanzim Hasan Sakib":[["M","economy 7.53 and 17 wickets from 47 overs in the middle overs (IPL and T20Is since 2022)"]],"Sahibzada Farhan":[["a","out 12 times in 398 balls in the middle overs at a strike rate of 145 (IPL and T20Is since 2022)"]],"Hasan Mahmud":[["M","economy 7.03 and 10 wickets from 31 overs in the middle overs (IPL and T20Is since 2022)"]],"Tendai Chatara":[["P","economy 6.64 and 8 wickets from 42 overs in the powerplay (IPL and T20Is since 2022)"]],"Mark Adair":[["P","economy 6.90 and 24 wickets from 100 overs in the powerplay (IPL and T20Is since 2022)"]],"Ben Sears":[["M","economy 7.62 and 14 wickets from 33 overs in the middle overs (IPL and T20Is since 2022)"]],"Mahedi Hasan":[["P","economy 6.67 and 29 wickets from 78 overs in the powerplay (IPL and T20Is since 2022)"]],"Shoriful Islam":[["P","economy 7.22 and 20 wickets from 69 overs in the powerplay (IPL and T20Is since 2022)"]],"Saif Hassan":[["a","out 5 times in 154 balls in the middle overs at a strike rate of 130 (IPL and T20Is since 2022)"]],"Aryan Dutt":[["P","economy 6.58 and 14 wickets from 45 overs in the powerplay (IPL and T20Is since 2022)"]],"Paul van Meekeren":[["M","economy 6.75 and 19 wickets from 46 overs in the middle overs (IPL and T20Is since 2022)"]],"Bas de Leede":[["D","economy 8.47 and 20 wickets from 30 overs in the death overs (IPL and T20Is since 2022)"]],"Taskin Ahmed":[["P","economy 7.33 and 32 wickets from 91 overs in the powerplay (IPL and T20Is since 2022)"]],"Craig Young":[["M","economy 7.57 and 18 wickets from 39 overs in the middle overs (IPL and T20Is since 2022)"]]};
 for (const n in PHASE_TR) { PTRAITS[n] = (PTRAITS[n] || '') + PHASE_TR[n].map(t => t[0]).join(''); if (PBIO[n]) PBIO[n][5] = (PBIO[n][5] || []).concat(PHASE_TR[n]); }
+// 0.8.10: how a player handles pressure, where his real record is long enough to say (stats/phase/build_press.py; tight chases and knockouts, IPL and T20Is). k clutch, g big-match, j feels it, o steady. Everyone else gets a hidden one from the game.
+const PRESS_REAL = {"Shubman Gill":["o",""],"Bhuvneshwar Kumar":["o",""],"Josh Hazlewood":["o",""],"Jos Buttler":["o",""],"Krunal Pandya":["o",""],"Rahul Tewatia":["o",""],"Rashid Khan":["o",""],"Kagiso Rabada":["o",""],"Venkatesh Iyer":["o",""],"Mohammed Siraj":["o",""],"Virat Kohli":["o",""],"Rajat Patidar":["g","strike rate 188 and average 88 from 188 balls in knockout matches, against 164 and 34 overall (IPL and T20Is, whole career)"],"Jasprit Bumrah":["o",""],"Hardik Pandya":["o",""],"Kane Williamson":["o",""],"Rohit Sharma":["o",""],"Mustafizur Rahman":["o",""],"Yuzvendra Chahal":["o",""],"Deepak Chahar":["o",""],"Avesh Khan":["o",""],"David Miller":["o",""],"Sandeep Sharma":["o",""],"Axar Patel":["o",""],"Shreyas Iyer":["o",""],"Sanju Samson":["o",""],"Ajinkya Rahane":["o",""],"Ravindra Jadeja":["o",""],"Shardul Thakur":["o",""],"Mohit Sharma":["o",""],"Pat Cummins":["o",""],"Manish Pandey":["o",""],"Andre Russell":["o",""],"Trent Boult":["o",""],"Sunil Narine":["o",""],"Arshdeep Singh":["k","economy 8.5 from 193 balls defending in tight finishes, against 9.8 in his other death overs (IPL and T20Is, whole career)"],"Marcus Stoinis":["o",""],"Shakib Al Hasan":["o",""],"Ishan Kishan":["o",""],"Mitchell Starc":["o",""],"Chris Jordan":["o",""],"Lockie Ferguson":["o",""],"Mohammad Rizwan":["o",""]};
 
 /* Boundary Rush Manager — career logic (national team + IPL franchise). No DOM.
    Depends on: roster (allPlayers, fmtP, pickXI, autoSquad, CTRY, SQUAD_SIZE), ENG, cdata (BIRTH, NAMES, IPL, IPL_GROUPS). */
@@ -3571,7 +3587,7 @@ const CAR = (() => {
     return per;
   }
   function healTeam(C, names) { for (const n of names) { const p = wp(C, n); if (p && p.inj > 0) p.inj--; } }
-  function xiObjects(C, names) { return names.map(n => { const p = wp(C, n); return { name: p.name, c: p.c, role: p.role, bat: p.bat, bowl: p.bowl, bt: p.bt, st: p.st, spec: p.spec, ...batVs(p.name, p.c), ...fadjOf(p.name), ...capOf(p.name), form: p.form * .8, bform: p.bform, conf: p.conf == null ? clamp(50 + p.form * 2 + p.bform * 2, 15, 85) : p.conf }; }); }
+  function xiObjects(C, names) { return names.map(n => { const p = wp(C, n); return { name: p.name, c: p.c, role: p.role, bat: p.bat, bowl: p.bowl, bt: p.bt, st: p.st, spec: p.spec, ...batVs(p.name, p.c), ...fadjOf(p.name), ...capOf(p.name), form: p.form * .8, bform: p.bform, prv: pressKnown(p) ? 1 : 0, conf: p.conf == null ? clamp(50 + p.form * 2 + p.bform * 2, 15, 85) : p.conf }; }); }
   const effP = (p, f) => fmtP({ ...p, ...fadjOf(p.name), bat: p.bat + p.form * .8, bowl: p.bowl + p.bform * .8 }, f);
   const selC = (p, f) => selP(effP(p, f), f);
   function bestXI(C, names, f, maxOverseas, homeC) {
@@ -3639,6 +3655,15 @@ const CAR = (() => {
   function tossAndBat(f, pitch) { const winnerFirst = R() < .5; const batFirst = f === 'TEST' ? !(pitch === 'green' && R() < .55) : (pitch === 'dusty' || R() < .5); return { tossWin: winnerFirst ? 0 : 1, batFirstTeam: (winnerFirst ? 0 : 1) ^ (batFirst ? 0 : 1) }; }
   let OPP_LV = 1;
   const setOppLevel = n => { OPP_LV = n === 0 || n === 2 ? n : 1; };
+  /* pressure traits: known from the start where the real record is long enough, otherwise found out by watching a player in tight finishes and big matches for your side */
+  const PRESS_SEE = 60, PRESS_NEWS = { k: 'keeps delivering when the game is on the line: a clutch player', g: 'rises to the big occasion: a big-match player', j: 'has been below his best when the pressure is on', o: 'plays his normal game under pressure' };
+  const pressKnown = p => !!(p && ((typeof PRESS_REAL !== 'undefined' && PRESS_REAL[p.name]) || p.prv));
+  function pressSeen(C, m, mine) {
+    const t = m.teams.find(t => t.code === mine); if (!t) return;
+    for (const q of t.xi) { const p = wp(C, q.name); if (!p || p.prv || (typeof PRESS_REAL !== 'undefined' && PRESS_REAL[p.name])) continue;
+      p.pb = (p.pb || 0) + ((m.pb && m.pb[q.name]) || 0) + (m.big ? 20 : 0);
+      if (p.pb >= PRESS_SEE) { p.prv = 1; delete p.pb; (C.news = C.news || []).push(`${p.name} ${PRESS_NEWS[ENG.pressOf(p.name)]}`); } }
+  }
   function buildMatch(C, f, teamA, teamB, pitch, humanIdx, toss) {
     const t = toss || tossAndBat(f, pitch);
     // captains: every side thinks at level 1; the side facing the user plays at the chosen difficulty (0 easy, 1 normal, 2 hard)
@@ -4136,7 +4161,7 @@ const CAR = (() => {
     const pitch = mt.pitch || pitchFor(mt.host, mt.f); SELP_PITCH = pitch;
     const A = teamObj(C, mt.h, bestXI(C, squadFor(C, mt.h, mt.f, fx), mt.f), mt.f), B = teamObj(C, mt.a, bestXI(C, squadFor(C, mt.a, mt.f, fx), mt.f), mt.f);
     SELP_PITCH = null;
-    const m = buildMatch(C, mt.f, A, B, pitch, null); simToEnd(m);
+    const m = buildMatch(C, mt.f, A, B, pitch, null); m.big = !!(mt.ko || fx.type === 'wtcf'); simToEnd(m);
     recordResult(C, x, m);
   }
   /* user's match: build engine match (human side = user) */
@@ -4157,14 +4182,14 @@ const CAR = (() => {
     const mine = teamObj(C, C.country, xiNames, mt.f), theirs = teamObj(C, opp, bestXI(C, squadFor(C, opp, mt.f, fx), mt.f), mt.f);
     SELP_PITCH = null;
     const teams = meHome ? [mine, theirs] : [theirs, mine];
-    return buildMatch(C, mt.f, teams[0], teams[1], mt.pitch, meHome ? 0 : 1, toss);
+    const m = buildMatch(C, mt.f, teams[0], teams[1], mt.pitch, meHome ? 0 : 1, toss); m.big = !!(mt.ko || fx.type === 'wtcf'); return m;
   }
   function eloUpdate(C, f, h, a, sc, neutral) {
     const E = C.elo[f], adv = neutral ? 0 : 40, ex = 1 / (1 + Math.pow(10, (E[a] - (E[h] + adv)) / 400)), K = f === 'TEST' ? 28 : 22;
     E[h] += K * (sc - ex); E[a] -= K * (sc - ex);
   }
   function recordResult(C, x, m) {
-    const { fx, mt } = x;
+    const { fx, mt } = x; pressSeen(C, m, C.country);
     mt.res = summarize(m); mt.xis = m.teams.flatMap(t => t.xi.map(q => q.name));
     const per = applyStats(C, m, C.ss);
     for (const t of m.teams) healTeam(C, Object.values(C.world.players).filter(p => p.c === t.code && p.inj > 0 && !t.xi.some(q => q.name === p.name)).map(p => p.name));
@@ -4555,7 +4580,7 @@ const CAR = (() => {
   }
   function frPlayAI(C, x) {
     const A = frTeamObj(C, x.h, bestXI(C, frSquad(C, x.h).map(s => s.name), 'T20', 4, 'IND')), B = frTeamObj(C, x.a, bestXI(C, frSquad(C, x.a).map(s => s.name), 'T20', 4, 'IND'));
-    const m = buildMatch(C, 'T20', A, B, x.pitch || IPL[x.h].pitch, null); simToEnd(m); frRecord(C, x, m);
+    const m = buildMatch(C, 'T20', A, B, x.pitch || IPL[x.h].pitch, null); m.big = !!x.ko; simToEnd(m); frRecord(C, x, m);
   }
   function frUserMatch(C, x, xi, toss) {
     C.xis = C.xis || {}; C.xis.T20 = xi.slice();
@@ -4563,10 +4588,10 @@ const CAR = (() => {
     const mine = frTeamObj(C, C.team, xi), theirs = frTeamObj(C, opp, bestXI(C, frSquad(C, opp).map(s => s.name), 'T20', 4, 'IND'));
     const t = meHome ? [mine, theirs] : [theirs, mine];
     x.pitch = x.pitch || IPL[x.h].pitch;
-    return buildMatch(C, 'T20', t[0], t[1], x.pitch, meHome ? 0 : 1, toss);
+    const m = buildMatch(C, 'T20', t[0], t[1], x.pitch, meHome ? 0 : 1, toss); m.big = !!x.ko; return m;
   }
   function frRecord(C, x, m) {
-    x.res = summarize(m);
+    x.res = summarize(m); pressSeen(C, m, C.team);
     applyStats(C, m, C.ss);
     for (const k of [x.h, x.a]) healTeam(C, frSquad(C, k).map(s => s.name).filter(n => !m.teams.some(t => t.xi.some(q => q.name === n))));
     if (x.ko) { x.winner = x.res.winner || (R() < .5 ? x.h : x.a); if (x.res.tie) x.res.text += ` — ${C.teams[x.winner].name} win the super over`; return; }
@@ -4777,7 +4802,7 @@ const CAR = (() => {
   function megaSlab(C, names, n) { const o = names.slice().sort((a, b) => value(wp(C, b)) - value(wp(C, a))); const i = o.indexOf(n); return i >= 0 ? RET_SLABS[i] : null; }
   /* Under-19 players of one country, best prospects first */
   function youthList(C, c) { return Object.values(C.world.players).filter(p => p.yth && p.c === c && !p.retired).sort((a, b) => b.pot - a.pot || primary(b) - primary(a)); }
-  return { OV_COMPS, ovState: C => ovEnsure(C), ovLeaders, ovTeamOf, ovSeasonName, youthList, YOUTH_NAT, YOUTH_IPL, DOMC, domTeamOf, domState: C => domEnsure(C), domLeaders, domGroupTable, domSeasonName, setOppLevel, oppLevel: () => OPP_LV, styleOf, styleMul, exTeam, retPurse, megaSlab, retentionRules, retCost, capFor, megaYear, newDual, iplReady, dualYearEnd, migrate, requestPitch, domesticRound, NATIONS, WTC_NATIONS, FNAME, MONTH, FK, START_YEAR, primary, makeWorld, wp, bestXI, nationPool, autoSquadC, effP, teamStrength, xiObjects,
+  return { pressKnown, OV_COMPS, ovState: C => ovEnsure(C), ovLeaders, ovTeamOf, ovSeasonName, youthList, YOUTH_NAT, YOUTH_IPL, DOMC, domTeamOf, domState: C => domEnsure(C), domLeaders, domGroupTable, domSeasonName, setOppLevel, oppLevel: () => OPP_LV, styleOf, styleMul, exTeam, retPurse, megaSlab, retentionRules, retCost, capFor, megaYear, newDual, iplReady, dualYearEnd, migrate, requestPitch, domesticRound, NATIONS, WTC_NATIONS, FNAME, MONTH, FK, START_YEAR, primary, makeWorld, wp, bestXI, nationPool, autoSquadC, effP, teamStrength, xiObjects,
     ensureFit, newNational, morale, captaincy, setCaptain, defaultCapt, returnChance, askReturn, askedThisYear, advance, userMatch, recordResult, rankings, rankOf, wtcTable, seriesTally, groupTable, eventStage, seasonEnd, acceptOffer, allMatches, involves, avgRank, pitchFor,
     tossAndBat, newFranchise, frAdvance, frUserMatch, frRecord, frTable, frSeasonEnd, applyRetention, frAcceptOffer, frCaps, frTeamOf, value, basePrice, userBid, userPass, userCanBid, autoUserBid, skipSet, isOverseas, frStage, simToEnd, summarize, inc, starPow, setName, reserveFor, userBlocked, skipBlocked, bidUpTo, runToTarget, runShortlist };
 })();
@@ -4857,6 +4882,7 @@ function styleChips(p, pitch) {
   const out = []; const bat = p.role !== 'P' && p.role !== 'S';
   if (bat) out.push(`<span class="chip st-${p.st || 'n'}">${STYLE_NAME[p.st] || 'Balanced'}</span>`);
   const tr = (typeof PTRAITS !== 'undefined' && PTRAITS[p.name]) || ''; for (const k of tr) if (PH_CHIP[k]) out.push(`<span class="chip ph">${PH_CHIP[k]}</span>`);
+  if (p.prv || (typeof PRESS_REAL !== 'undefined' && PRESS_REAL[p.name])) { const k = E.pressOf(p.name); if (k === 'k') out.push('<span class="chip g">Clutch</span>'); else if (k === 'g') out.push('<span class="chip g">Big-match player</span>'); else if (k === 'j') out.push('<span class="chip b">Feels the pressure</span>'); }
   const v = batVs(p.name, p.c);
   if (bat && v.vsS >= 2) out.push('<span class="chip g">Strong v spin</span>'); else if (bat && v.vsS <= -2) out.push('<span class="chip b">Weak v spin</span>');
   if (bat && v.vsP >= 2) out.push('<span class="chip g">Strong v pace</span>'); else if (bat && v.vsP <= -2) out.push('<span class="chip b">Weak v pace</span>');
@@ -5896,6 +5922,13 @@ const TRAIT = { c: ['Converts starts', 'Once he has faced 30 balls he is harder 
   e: ['Keeps it tight', 'Batters find the boundary less often off him.'], s: ['Strike bowler', 'Takes wickets more often, at a small cost in boundaries.'] };
 const BIOF = { T: 'Tests', O: 'ODIs', I: 'T20Is', P: 'IPL', F: 'First-class', A: 'List A', D: 'Domestic T20' };
 function ovName(p) { const t = CAR.ovTeamOf(p); if (!t || typeof OV_TEAMS === 'undefined') return ''; for (const c in OV_TEAMS) if (OV_TEAMS[c][t]) return OV_TEAMS[c][t][0]; return ''; }
+const PRESS_TXT = { k: ['Clutch', 'Lifts his game in a tight finish.'], g: ['Big-match player', 'Better in knockouts and finals.'], j: ['Feels the pressure', 'Below his best in tight finishes and big matches.'], o: ['Steady', 'Plays his normal game under pressure.'] };
+function pressCard(p) {
+  const real = typeof PRESS_REAL !== 'undefined' && PRESS_REAL[p.name], known = CAR.pressKnown(p), k = ENG.pressOf(p.name);
+  const body = known ? `<b>${PRESS_TXT[k][0]}</b><span>${PRESS_TXT[k][1]} ${real ? (real[1] ? esc(real[1][0].toUpperCase() + real[1].slice(1)) + '.' : 'From his real record in tight chases and knockouts.') : 'Seen in his matches for you.'}</span>`
+    : `<b>Not yet known</b><span>He has not been tested enough for you: tight finishes and knockout matches will show it.</span>`;
+  return `<div class="card bio"><div class="pl">Under pressure</div><div class="traits"><div>${body}</div></div></div>`;
+}
 function bioCard(p) {
   const b = typeof PBIO !== 'undefined' && PBIO[p.name], t = CAR.domTeamOf(p), state = t && typeof DOM_TEAMS !== 'undefined' && DOM_TEAMS[t] ? DOM_TEAMS[t][0] : '';
   if (!b) return p.gen ? `<div class="card bio"><div class="d">A player who came through after the game's start year: no real-world record.${state ? ' Plays for ' + esc(state) + '.' : ''}</div></div>` : '';
@@ -5913,7 +5946,7 @@ SCREENS.player = () => {
   const conf = p.conf == null ? 50 + (p.form || 0) * 2 + (p.bform || 0) * 2 : p.conf;
   return `<div class="wrap"><button class="back" data-act="pBack">‹ Back</button><h2>${esc(p.name)}</h2>
    <div class="prow">${cPlayerRow(p, 'ODI', '', { noForm: true })}</div>
-   ${bioCard(p)}
+   ${bioCard(p)}${pressCard(p)}
    <div class="fx2">${mbar('Batting form', formPct(p.form), `<small class="fw">${formWord(p.form)}</small>`)}${mbar('Bowling form', formPct(p.bform), `<small class="fw">${formWord(p.bform)}</small>`)}${mbar('Confidence', conf)}</div>
    ${p.ds && Object.keys(p.ds).length ? `<h3>Domestic season</h3><div class="sub">${Object.entries(CAR.DOMC).filter(([k, v]) => p.ds[v.k]).map(([k, v]) => { const s = p.ds[v.k]; return `${esc(v.name)}: ${s[0]} matches${s[1] ? `, ${s[2]} runs (best ${s[3]})` : ''}${s[4] ? `, ${s[4]} wickets` : ''}`; }).join('<br>')}</div>` : ''}
    ${p.dlast && p.dlast.length ? `<h3>Last 5 domestic (${esc(p.dkind || 'domestic')})</h3><div class="flast big">${p.dlast.map(s => `<span>${esc(s)}</span>`).join('')}</div>` : ''}
