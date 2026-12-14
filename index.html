@@ -97,6 +97,7 @@ tr.me td{color:#ffcf40;font-weight:700}tr.cut td{border-bottom:2px solid #ffcf40
 table.sc{width:100%;border-collapse:collapse;font-size:13.5px;margin:8px 0}
 .sc td,.sc th{padding:6px 3px;border-bottom:1px solid #232d39;text-align:right;font-weight:500}
 .sc th{color:#8d98a6;font-size:11px}.sc td:first-child,.sc th:first-child{text-align:left}
+.diffc .seg{margin:8px 0}.diffc .d{font-size:13px;color:#8d98a6}
 .sc tr.stn td{text-align:left;color:#8d98a6;font-size:12px;font-weight:400;padding-top:0}.stsrc{font-size:12px;margin-top:4px}
 .sc .o{color:#8d98a6;font-size:11.5px;display:block}
 #toasts{position:fixed;top:calc(env(safe-area-inset-top) + 64px);left:0;right:0;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none;z-index:50}
@@ -1672,9 +1673,10 @@ const ENG = (() => {
   /* field in effect for the current ball */
   function curField(m, inn, spin) {
     if (isHuman(m, inn.bowl)) { const t = m.tac[inn.bowl]; if (t.field === 'custom' && t.custom && t.custom.length) return fieldMult(m, inn, t.custom, spin); return FIELD[t.field] || FIELD.bal; }
+    if (inn.fby && inn.fby[inn.str]) inn.field = inn.fby[inn.str];
     return FIELD[inn.field] || FIELD.bal;
   }
-  const CAL = { T20: { off: 1.015, w: .68, b: .80, k: .07, kb: .086, c: .6 }, ODI: { off: 2.072, w: .95, b: 1.02, k: .07, kb: .091, c: .6 }, TEST: { off: 1.888, w: 1.12, b: 1.44, k: .18, kb: .106, c: .6 } };
+  const CAL = { T20: { off: 1.015, w: .68, b: .865, k: .07, kb: .086, c: .6 }, ODI: { off: 2.072, w: .95, b: 1.11, k: .07, kb: .091, c: .6 }, TEST: { off: 1.888, w: 1.12, b: 1.44, k: .18, kb: .106, c: .6 } };
   /* Surfaces. b/w scale boundaries and wickets for every ball (slow or seaming pitches are hard to hit on whoever bowls);
      pace/spin shift bowler effectiveness. Tests: green eases by day, dusty turns more each day. */
   const PITCH = { balanced: { b: 1, w: 1, pace: 0, spin: 0 }, flat: { b: 1.1, w: .86, pace: -3, spin: -3 },
@@ -1703,6 +1705,7 @@ const ENG = (() => {
       auto: [false, false], innings: [], tac: [{ agg: 3, field: 'bal' }, { agg: 3, field: 'bal' }],
       day: 1, dayBalls: 0, result: null, pending: null, events: [], toss: o.toss || null, followOn: false,
       lg: o.league != null ? !!o.league : o.teams.some(t => /^ipl-/.test(String(t.id || ''))) };
+    m.capLv = o.capLv || (typeof process !== 'undefined' && process.env && process.env.CAP_LV ? process.env.CAP_LV.split(',').map(Number) : [1, 1]);
     if (o.format === 'TEST') m.rain = rollRain(o.rain);
     m.teams.forEach(t => t.xi.forEach(p => { if (p.form == null) p.form = Math.round((R() * 12 - 6)); if (p.bform == null) p.bform = 0; if (p.conf == null) p.conf = clamp(50 + p.form * 2 + p.bform * 2, 15, 85); p.conf0 = p.conf; p.energy = 100; }));
     // captaincy and team morale
@@ -1789,7 +1792,38 @@ const ENG = (() => {
     }
     return clamp(a, 1, 5);
   }
+  /* ---- the captain's level: 0 = the old fixed rules, 1 = weighs the field up but misjudges sometimes, 2 = sharp ---- */
+  const capLv = (m, t) => m.capLv ? m.capLv[t] : 1;
+  /* what a wicket is worth to the fielding side right now, in runs */
+  function wicketWorth(m, inn) {
+    const F = FMT[m.format], wl = 10 - inn.wkts;
+    if (!F.quota) {
+      if (inn.n === 3 && inn.target) return clamp((inn.target - inn.runs) / Math.max(1, wl), 12, 60); // defending a small target: runs matter too
+      if (inn.n === 2 && !inn.followOn && teamTotal(m, inn.bat) - teamTotal(m, inn.bowl) > 250) return 12; // they are racing to a declaration
+      return 30;
+    }
+    const left = F.overs * 6 - inn.balls, t20 = m.format === 'T20';
+    let wv = left * (t20 ? 1.45 * .6 : .95 * .9) / (wl + 1); // the balls each remaining wicket would have used
+    if (inn.target) { const rrr = (inn.target - inn.runs) / Math.max(1, left) * 6; wv *= clamp((t20 ? 8.8 : 5.8) / Math.max(1, rrr), .5, 2.5); } // cruising chase: only wickets stop it
+    return wv;
+  }
+  /* weigh each field against the two batters at the crease: wickets it should bring against the runs it should cost */
   function aiField(m) {
+    const inn = cur(m), lv = capLv(m, inn.bowl), wp = inn.cur ? P(m, inn.bowl, inn.cur) : null;
+    if (lv <= 0 || !wp) return legacyField(m);
+    const plan = isHuman(m, inn.bat) ? m.tac[inn.bat].agg : aiAgg(m), wv = wicketWorth(m, inn);
+    const opts = maxDeep(m, inn) <= 2 ? ['bal', 'att'] : ['bal', 'att', 'def']; // no spread field in the powerplay
+    const worth = (i, f) => { const bp = m.teams[inn.bat].xi[i], pr = probs(m, inn, bp, wp, inn.card[i], clamp(plan * .7 + natAgg(bp) * .3, 1, 5), f); return pr.wkt * wv - (pr.one + 2 * pr.two + 3 * pr.three + 4 * pr.four + 6 * pr.six); };
+    const pick = u => { let best = 'bal', bu = -1e9; for (const f of opts) { const x = u(f); if (x > bu) { bu = x; best = f; } } return best; };
+    if (lv >= 2) { // sharp: a field for each batter, changed as the strike changes
+      inn.fby = { [inn.str]: pick(f => worth(inn.str, f)), [inn.non]: pick(f => worth(inn.non, f)) };
+      return inn.fby[inn.str];
+    }
+    inn.fby = null;
+    return pick(f => .6 * worth(inn.str, f) + .4 * worth(inn.non, f) + (R() - .5) * CAP_NOISE); // one field for the over, judged by eye
+  }
+  let CAP_NOISE = .6;
+  function legacyField(m) {
     const inn = cur(m), st = inn.card[inn.str], ov = inn.balls / 6;
     if (m.format === 'TEST') { if (inn.ballAge < 15 || st.b < 10) return 'att'; if (st.b > 60 && st.r / st.b > .7) return 'def'; return 'bal'; }
     const F = FMT[m.format];
@@ -1901,7 +1935,24 @@ const ENG = (() => {
       const nw = rem.slice().reverse().find(i => { const p = m.teams[inn.bat].xi[i]; return p.bat >= 22 && p.bat < 45; });
       if (nw != null && inn.order.indexOf(rem[0]) < 7) return nw;
     }
-    return rem[0];
+    const F = FMT[m.format], lv = capLv(m, inn.bat);
+    if (lv <= 0 || !F.quota || rem.length < 2 || m.human[inn.bat] || (lv < 2 && R() < .4)) return rem[0]; // the user's own order is never touched, even when simming
+    /* limited overs: who suits the situation among the next three. Hitters go up when few balls are left or the rate has climbed,
+       steadier batters when there is an innings to rebuild; a batter who plays the bowling on at the moment gets a nudge. */
+    const xi = m.teams[inn.bat].xi, left = F.overs * 6 - inn.balls, wl = 10 - inn.wkts, t20 = m.format === 'T20';
+    let u = t20 ? (50 - left) / 25 : (90 - left) / 50;
+    if (wl <= 4) u -= .5; else if (wl >= 8 && inn.balls >= F.overs * 3) u += .4;
+    if (inn.target) u += clamp(((inn.target - inn.runs) / Math.max(1, left) * 6 - (t20 ? 8.8 : 5.8)) / 3, -.6, 1);
+    u = clamp(u, -1, 1);
+    const on = inn.overs.slice(-2).map(o => o.bowler).concat(inn.cur ? [inn.cur] : []).map(n => P(m, inn.bowl, n)).filter(Boolean);
+    const mu = p => on.length ? on.reduce((t, b) => t + ((b.bt === 's' ? p.vsS : p.vsP) || 0), 0) / on.length : 0;
+    let best = rem[0], bs = -1e9;
+    rem.slice(0, 3).forEach((i, pos) => {
+      const p = xi[i]; if (pos && p.bat < 40) return;
+      const sc = -pos * 2.2 + u * 4 * (p.st === 'x' ? 1 : p.st === 'a' ? -1 : 0) + mu(p) * .5;
+      if (sc > bs) { bs = sc; best = i; }
+    });
+    return best;
   }
   function oversLeftInMatch(m) { if (m.format !== 'TEST') return 0; return (FMT.TEST.days - m.day) * 90 + (dayLen(m) - m.dayBalls / 6); }
 
@@ -1941,6 +1992,7 @@ const ENG = (() => {
     const inn = cur(m); const c = inn.card[idx]; c.in = true; m.pending = null;
     if (inn.card[inn.str].out) inn.str = idx; else inn.non = idx;
     inn.part = { r: 0, b: 0 };
+    if (inn.cur && !isHuman(m, inn.bowl) && capLv(m, inn.bowl) >= 2) inn.field = aiField(m); // a sharp captain resets the field for the new batter
   }
   function decideFollowOn(m, enforce) {
     m.pending = null; m.followOn = enforce;
@@ -2181,7 +2233,7 @@ const ENG = (() => {
   function prepare(m) { for (let g = 0; g < 6; g++) { if (m.result) return null; const d = needDecision(m); if (!d) return null; if (isHuman(m, d.team)) return d; resolveAI(m); } return m.pending; }
   function setRng(f) { R = f; }
   return { dayLen, setTB: v => { E_TB = v; }, natAgg, CAL, PITCH, PHASE, LEAGUE, CHASE, FMT, AGG_NAME, FIELD_NAME, POS, PRESET, maxDeep, fieldMult, canChangeBowler, unsetBowler, newMatch, ball, simOver, simUntil, setBowler, setBatter, declare, takeNewBall, decideFollowOn,
-    eligible, prepare, aiBowler, aiAgg, aiField, cur, teamTotal, ovStr, dismissal, bowlEff, isHuman, oversLeftInMatch, setRng, resolveAI, summary };
+    eligible, prepare, aiBowler, aiAgg, aiField, wicketWorth, setCapNoise: x => { CAP_NOISE = x; }, cur, teamTotal, ovStr, dismissal, bowlEff, isHuman, oversLeftInMatch, setRng, resolveAI, summary };
 })();
 
 
@@ -2440,9 +2492,12 @@ const CAR = (() => {
     fx.preq = want; mt.preq = want; mt.pitch = roll(mt); mt.pitchOk = want === 'none' || mt.pitch === want;
   }
   function tossAndBat(f, pitch) { const winnerFirst = R() < .5; const batFirst = f === 'TEST' ? !(pitch === 'green' && R() < .55) : (pitch === 'dusty' || R() < .5); return { tossWin: winnerFirst ? 0 : 1, batFirstTeam: (winnerFirst ? 0 : 1) ^ (batFirst ? 0 : 1) }; }
+  let OPP_LV = 1;
+  const setOppLevel = n => { OPP_LV = n === 0 || n === 2 ? n : 1; };
   function buildMatch(C, f, teamA, teamB, pitch, humanIdx, toss) {
     const t = toss || tossAndBat(f, pitch);
-    const m = ENG.newMatch({ format: f, teams: [teamA, teamB], pitch, human: [humanIdx === 0, humanIdx === 1], batFirst: t.batFirstTeam });
+    // captains: every side thinks at level 1; the side facing the user plays at the chosen difficulty (0 easy, 1 normal, 2 hard)
+    const m = ENG.newMatch({ format: f, teams: [teamA, teamB], pitch, human: [humanIdx === 0, humanIdx === 1], batFirst: t.batFirstTeam, capLv: humanIdx === 0 ? [1, OPP_LV] : humanIdx === 1 ? [OPP_LV, 1] : [1, 1] });
     m.events.unshift({ t: 'info', text: `${m.teams[t.tossWin].name} won the toss and chose to ${t.tossWin === t.batFirstTeam ? 'bat' : 'bowl'}` });
     return m;
   }
@@ -3302,7 +3357,7 @@ const CAR = (() => {
   }
   function retPurse(C, names) { const R = retentionRules(C), T = C.teams[C.team]; if (R.kind === 'initial') return r2(T.purse + T.squad.filter(s => !names.includes(s.name)).reduce((s, x) => s + x.price, 0)); return r2(R.cap - retCost(C, names)); }
   function megaSlab(C, names, n) { const o = names.slice().sort((a, b) => value(wp(C, b)) - value(wp(C, a))); const i = o.indexOf(n); return i >= 0 ? RET_SLABS[i] : null; }
-  return { styleOf, styleMul, exTeam, retPurse, megaSlab, retentionRules, retCost, capFor, megaYear, newDual, iplReady, dualYearEnd, migrate, requestPitch, domesticRound, NATIONS, WTC_NATIONS, FNAME, MONTH, FK, START_YEAR, primary, makeWorld, wp, bestXI, nationPool, autoSquadC, effP, teamStrength, xiObjects,
+  return { setOppLevel, oppLevel: () => OPP_LV, styleOf, styleMul, exTeam, retPurse, megaSlab, retentionRules, retCost, capFor, megaYear, newDual, iplReady, dualYearEnd, migrate, requestPitch, domesticRound, NATIONS, WTC_NATIONS, FNAME, MONTH, FK, START_YEAR, primary, makeWorld, wp, bestXI, nationPool, autoSquadC, effP, teamStrength, xiObjects,
     ensureFit, newNational, morale, captaincy, setCaptain, defaultCapt, returnChance, askReturn, askedThisYear, advance, userMatch, recordResult, rankings, rankOf, wtcTable, seriesTally, groupTable, eventStage, seasonEnd, acceptOffer, allMatches, involves, avgRank, pitchFor,
     tossAndBat, newFranchise, frAdvance, frUserMatch, frRecord, frTable, frSeasonEnd, applyRetention, frAcceptOffer, frCaps, frTeamOf, value, basePrice, userBid, userPass, userCanBid, autoUserBid, skipSet, isOverseas, frStage, simToEnd, summarize, inc, starPow, setName, reserveFor, userBlocked, skipBlocked, bidUpTo, runToTarget, runShortlist };
 })();
@@ -3328,6 +3383,8 @@ const S = {
   setup: { format: 'T20', mine: 'real-IND', opp: 'real-AUS', pitch: 'balanced', legends: false, retired: false },
   xi: null, m: null, me: 0, toss: null, squads: {}, xis: {}, poolFilter: 'all', capt: {},
 };
+/* difficulty: how sharp the opposition captain is (0 easy, 1 normal, 2 hard). Kept on the device, not in a save. */
+function oppLevel() { try { const v = localStorage.getItem('brManager.diff'); return v === '0' ? 0 : v === '2' ? 2 : 1; } catch (e) { return 1; } }
 function load() { try { const d = JSON.parse(localStorage.getItem(SAVE) || 'null'); if (d) { Object.assign(S.setup, d.setup || {}); S.m = S.quickM = d.m || null; S.me = d.me || 0; S.speed = d.speed ?? 1; S.squads = d.squads || {}; S.xis = d.xis || {}; S.qform = d.qform || {}; S.capt = d.capt || {}; } } catch (e) { } }
 function qfAfter(m) {
   if (!m || !m.result || m.qfDone || S.ctx) return; m.qfDone = true;
@@ -3953,7 +4010,7 @@ function startMatch(choice) {
   if (A.id === B.id) B.name += ' (B)';
   const meBatFirst = choice === 'bat';
   S.me = 0;
-  S.m = E.newMatch({ format: s.format, teams: [A, B], pitch: S.toss.pitch, human: [true, false], batFirst: meBatFirst ? 0 : 1 });
+  S.m = E.newMatch({ format: s.format, teams: [A, B], pitch: S.toss.pitch, human: [true, false], batFirst: meBatFirst ? 0 : 1, capLv: [1, oppLevel()] });
   S.m.events.unshift({ t: 'info', text: `${S.toss.won ? A.name : B.name} won the toss and chose to ${S.toss.won ? choice : S.toss.oppChoice}` });
   S.ctx = null; S.tab = 'live'; S.cardInn = null; S.screen = 'match'; save(); render();
 }
@@ -4080,7 +4137,12 @@ function careerHomeCards() {
   <div class="card ccard"><span class="cico">${ICON.flag}</span><div class="cb"><div class="t">National team career</div><div class="d">Run a country across Tests, ODIs and T20Is: tours, World Cups, the WTC, and a board that can sack you.</div>
    <div class="row">${n ? `<button class="btn small primary" data-act="natContinue">Continue: ${esc(NAT[n.country].name)} · ${n.year}</button>` : ''}<button class="btn small ghost" data-act="go" data-s="natNew">${n ? 'New career' : 'Start'}</button></div></div></div>
   <div class="card ccard"><span class="cico">${ICON.trophy}</span><div class="cb"><div class="t">IPL franchise career</div><div class="d">Take over an IPL franchise: auctions, a ₹120 crore purse, overseas limits, playoffs, retentions.</div>
-   <div class="row">${f ? `<button class="btn small primary" data-act="frContinue">Continue: ${esc(IPL[f.team].name)} · ${f.year}</button>` : ''}<button class="btn small ghost" data-act="go" data-s="frNew">${f ? 'New career' : 'Start'}</button></div></div></div></div>`;
+   <div class="row">${f ? `<button class="btn small primary" data-act="frContinue">Continue: ${esc(IPL[f.team].name)} · ${f.year}</button>` : ''}<button class="btn small ghost" data-act="go" data-s="frNew">${f ? 'New career' : 'Start'}</button></div></div></div></div>${diffCard()}`;
+}
+const DIFF_TXT = ['Opposition captains follow a few fixed habits and never change their batting order.', 'Opposition captains weigh up the field each over and move batters up or down the order, but misjudge it sometimes.', 'Opposition captains set a field for each batter, reset it for a new one, and rarely misjudge.'];
+function diffCard() {
+  const v = oppLevel();
+  return `<div class="card diffc"><div class="t">Difficulty</div><div class="seg sm">${['Easy', 'Normal', 'Hard'].map((n, i) => `<button class="${v === i ? 'on' : ''}" data-act="setDiff" data-v="${i}">${n}</button>`).join('')}</div><div class="d">${DIFF_TXT[v]} Applies from your next match, in careers and quick matches.</div></div>`;
 }
 function loadDualMeta() { try { const s = localStorage.getItem(CKEY.dual); if (!s) return null; const a = s.match(/"country":"(\w+)"/), b = s.match(/"team":"(\w+)"/), y = s.match(/"year":(\d+)/); return a && b ? { country: a[1], team: b[1], year: y ? +y[1] : '' } : null; } catch (e) { return null; } }
 function dualCard() {
@@ -4449,6 +4511,7 @@ function auAfter(msgs) {
   saveCareer(); render();
 }
 Object.assign(ACT, {
+  setDiff: d => { try { localStorage.setItem('brManager.diff', String(+d.v)); } catch (e) {} CAR.setOppLevel(oppLevel()); render(); },
   auStar: d => { const C = S.C, sl = C.au.short || (C.au.short = {}); if (sl[d.n] != null) delete sl[d.n]; else sl[d.n] = defaultMax(C, d.n); saveCareer(); const y = window.scrollY; render(); window.scrollTo(0, y); },
   auMaxAdj: d => { const sl = S.C.au.short; if (sl[d.n] == null) return; sl[d.n] = Math.max(.3, Math.round((sl[d.n] + +d.d) * 100) / 100); saveCareer(); const y = window.scrollY; render(); window.scrollTo(0, y); },
   auTab: d => { S.aut = d.v; render(); window.scrollTo(0, 0); }, auFlt: d => { S.auf = d.v; render(); }, auOri: d => { S.auo = d.v; render(); },
@@ -4862,6 +4925,7 @@ document.addEventListener('change', ev => {
 
 TEAMS = realTeams();
 /* startup: all modules are loaded now */
+CAR.setOppLevel(oppLevel());
 load(); render();
 
 </script></body></html>
