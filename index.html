@@ -1798,6 +1798,26 @@ const ENG = (() => {
   }
   /* The captain's bowling brain. Used by AI sides and whenever the user sims: phases, death-over planning,
      matchups against the batters at the crease, spell lengths and rest, form on the day, partnership breaking. */
+  /* Test bowling plan: target share of overs per frontline bowler. Pace/spin split by pitch, split within each type by
+     how well each bowler suits the conditions; floors and caps keep everyone in the attack and nobody bowling all day. */
+  const TEST_PACE_SHARE = { green: .72, balanced: .55, flat: .55, dusty: .32 };
+  function testPlan(m, inn, front) {
+    const key = inn.n + ':' + m.day; if (inn.plan && inn.plan.k === key) return inn.plan.t;
+    const xi = m.teams[inn.bowl].xi.filter(front), t = {};
+    if (!xi.length) { inn.plan = { k: key, t }; return t; }
+    const probe = Object.assign({}, inn, { ballAge: 35 }), eff = p => bowlEff(m, probe, p);
+    const top = Math.max(...xi.map(eff)), w = p => Math.exp((eff(p) - top) / 16);
+    const pc = xi.filter(p => p.bt !== 's'), sc = xi.filter(p => p.bt === 's');
+    let ps = pc.length && sc.length ? (TEST_PACE_SHARE[m.pitch] || .52) : pc.length ? 1 : 0;
+    if (m.pitch === 'dusty' || m.pitch === 'balanced') ps -= Math.min(.08, (m.day - 1) * .02); // more spin as the pitch wears
+    const split = (g, share) => { const W = g.reduce((a, p) => a + w(p), 0); g.forEach(p => t[p.name] = share * w(p) / W); };
+    split(pc, ps); split(sc, 1 - ps);
+    for (let it = 0; it < 6; it++) { // floors and caps, then renormalise
+      xi.forEach(p => { const cap = p.bt === 's' ? .4 : .3; t[p.name] = Math.min(cap, Math.max(xi.length >= 5 ? .1 : .12, t[p.name])); });
+      const sum = xi.reduce((a, p) => a + t[p.name], 0); xi.forEach(p => t[p.name] /= sum);
+    }
+    inn.plan = { k: key, t }; return t;
+  }
   function aiBowler(m) {
     const inn = cur(m), F = FMT[m.format], el = eligible(m), ov = inn.overNo, T = m.teams[inn.bowl];
     if (!el.length) return null;
@@ -1810,7 +1830,7 @@ const ENG = (() => {
     let best = null;
     for (const p of el) {
       const b = bw(p.name), gap = b ? ov - b.lastOver : 99, inSpell = !!b && gap <= 2, spell = inSpell ? b.spell : 0;
-      let s = bowlEff(m, inn, p) + R() * 1.5;
+      let s = bowlEff(m, inn, p) * (F.quota ? 1 : .3) + R() * 1.5; // Tests: the plan below leads, effectiveness breaks ties
       // matchups: a batter's strength or weakness against this type of bowling
       const mu = b2 => b2 ? -((p.bt === 's' ? b2.vsS : b2.vsP) || 0) : 0;
       s += (mu(strk) * .65 + mu(non) * .35) * .9;
@@ -1842,10 +1862,10 @@ const ENG = (() => {
         else if (spell >= 9) s -= 4 + (spell - 9) * 2;
         if (b && !inSpell && b.spell) { const need = b.spell * (p.bt === 'p' ? 2.2 : .8); if (gap < need) s -= 4 + (need - gap) * .7; }
         if (p.bt === 'p' && b) s -= Math.max(0, b.b / 6 - 18) * .45;
-        const fr = frontEl, avg = fr.length ? fr.reduce((t, q) => t + oversBy(q.name), 0) / fr.length : 0;
-        s -= Math.max(0, oversBy(p.name) - avg * 1.15 - 3) * .4;
-        if (front(p) && !inSpell) s += Math.max(0, avg - oversBy(p.name) - 5) * .35;
-        if (inn.ballAge < 12) s += p.bt === 'p' ? 2.5 : -2; else if (inn.ballAge > 45) s += p.bt === 's' ? 1.5 : 0;
+        // the captain's plan for the innings: each frontline bowler's share of the overs (by pitch and suitability)
+        const tg = testPlan(m, inn, front)[p.name];
+        if (tg != null) { const done = inn.balls / 6, due = tg * (done + 1) - oversBy(p.name); s += Math.max(-14, Math.min(14, due * (done < 4 ? .8 : 1.8))); }
+        if (inn.ballAge < 12) s += p.bt === 'p' ? (m.pitch === 'dusty' ? 3 : 5) : (m.pitch === 'dusty' ? -1.5 : -4); else if (inn.ballAge > 45) s += p.bt === 's' ? 1.5 : 0;
         // the frontline spinner holds an end once the shine has gone
         if (p.bt === 's' && front(p) && inn.ballAge >= 20) { const spinOv = frontEl.filter(q => q.bt === 's').reduce((t, q) => t + oversBy(q.name), 0); if (spinOv < inn.balls / 6 * .22) s += 3; }
         if (inSpell && spell >= 2 && spell < 5 && p.bt === 'p') s += 1;
