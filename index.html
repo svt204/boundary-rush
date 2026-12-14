@@ -97,6 +97,7 @@ tr.me td{color:#ffcf40;font-weight:700}tr.cut td{border-bottom:2px solid #ffcf40
 table.sc{width:100%;border-collapse:collapse;font-size:13.5px;margin:8px 0}
 .sc td,.sc th{padding:6px 3px;border-bottom:1px solid #232d39;text-align:right;font-weight:500}
 .sc th{color:#8d98a6;font-size:11px}.sc td:first-child,.sc th:first-child{text-align:left}
+.sc tr.stn td{text-align:left;color:#8d98a6;font-size:12px;font-weight:400;padding-top:0}.stsrc{font-size:12px;margin-top:4px}
 .sc .o{color:#8d98a6;font-size:11.5px;display:block}
 #toasts{position:fixed;top:calc(env(safe-area-inset-top) + 64px);left:0;right:0;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none;z-index:50}
 .toast{pointer-events:none;background:#ffcf40;color:#0a0d12;font-weight:900;padding:8px 16px;border-radius:12px;font-size:16px;max-width:88vw;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.4);transition:opacity .4s,transform .4s;transform:scale(1)}
@@ -2243,6 +2244,10 @@ const DELTA_V5 = {"Mahipal Lomror":[-4,-2,"B"],"Uday Saharan":[10,0,"B"],"Yash D
 const IPL_OUT = ["Mitchell Marsh","Marco Jansen"];
 /* 0.8.0: domestic players re-rated from smat.com.in careers with strike rate and economy: [bat change, bowl change, role] vs 0.7.9 */
 const DELTA_V6 = {"Atharva Taide":[-2,45,"B"],"Mohammed Azharuddeen":[-1,0,"W"],"Yash Dhull":[-8,0,"B"],"Shaik Rasheed":[-9,0,"B"],"Tejasvi Dahiya":[5,0,"W"],"Mahipal Lomror":[-4,12,"A"],"Ankit Kumar":[-2,0,"B"],"Kodimela Himateja":[6,0,"B"],"Ravi Singh":[10,0,"W"],"Rohan Kunnummal":[-4,0,"B"],"Ashwin Hebbar":[-4,-19,"B"],"Balasubramaniam Sachin":[-8,0,"B"],"Jitesh Sharma":[-12,0,"W"],"Salman Nizar":[-6,0,"B"],"Musheer Khan":[-2,8,"A"],"Sahil Parakh":[-6,0,"B"],"Anmolpreet Singh":[-2,0,"B"],"Uday Saharan":[1,0,"W"],"SDNV Prasad":[-5,0,"W"],"Lalit Yadav":[-48,8,"P"],"Karan Lal":[-1,-3,"S"],"Abhimanyu Easwaran":[-8,0,"B"],"Pukhraj Mann":[4,0,"B"],"Danish Malewar":[-1,0,"B"],"Kunal Rathore":[-1,0,"W"],"Aryan Juyal":[-3,0,"W"],"Shubham Khajuria":[-3,0,"B"],"Harvik Desai":[4,0,"W"],"Shikhar Mohan":[2,0,"B"],"Hardik Tamore":[-7,0,"W"],"Ricky Bhui":[-1,0,"B"],"Arshin Kulkarni":[-1,-3,"A"],"Yash Kadam":[-34,11,"S"],"Arjun Azad":[3,-21,"B"],"Ajay Mandal":[-4,4,"S"],"Aman Rao Perala":[6,0,"B"],"Yuvraj Chaudhary":[-5,2,"B"],"Ayush Badoni":[-7,45,"B"],"Vishnu Vinod":[-3,42,"W"],"Kunal Chandela":[3,0,"W"],"Manan Vohra":[-5,0,"B"],"Aarya Desai":[-1,0,"B"],"Andre Siddarth":[4,0,"B"],"Shahrukh Khan":[-11,6,"B"],"Akshat Raghuwanshi":[-6,0,"B"],"Divyansh Joshi":[1,-22,"B"],"Sairaj Patil":[-21,7,"P"],"Samant Jakhar":[4,-13,"B"],"Pravin Dubey":[-36,15,"S"],"Manvanth Kumar":[8,-23,"B"],"Varun Bisht":[-5,-22,"B"],"Tanmay Agarwal":[-3,0,"B"],"Md Kouain Quraishi":[3,7,"A"],"Nachiket Bhute":[-21,15,"P"],"Nishant Sindhu":[0,13,"A"],"Prashant Veer":[2,-1,"A"],"Aman Mokhade":[-4,0,"B"],"Narayan Jagadeesan":[-6,0,"W"],"Ruchit Ahir":[8,0,"W"],"Attit Sheth":[-13,15,"P"],"Ramakrishna Ghosh":[-8,5,"P"],"Dinesh Bana":[-9,0,"W"],"Sanvir Singh":[-1,15,"A"],"Sunny Sandhu":[6,-24,"B"],"Vicky Ostwal":[-6,8,"S"],"Tushar Raheja":[3,0,"W"],"Sushant Mishra":[-2,2,"P"],"Sukhdeep Singh Bajwa":[-31,12,"P"],"Sarthak Ranjan":[-12,0,"B"],"Jaydev Unadkat":[-3,-7,"P"],"Deepak Hooda":[-9,5,"B"],"Krains Fuletra":[-5,0,"S"],"Chiragvir Dhindsa":[-9,-26,"B"],"Yash Rathod":[2,0,"B"],"Jayant Yadav":[-22,3,"S"],"Rahul Tripathi":[-15,31,"B"],"Aniket Verma":[-4,0,"B"],"Atharva Ankolekar":[3,15,"A"],"Bhuvneshwar Kumar":[-14,-13,"P"],"Anuj Rawat":[-13,0,"W"],"Rajandeep Singh":[-39,-2,"S"],"M Nidheesh":[-6,-1,"P"],"Shubham Dubey":[-4,0,"B"],"Abhinav Manohar":[-2,0,"B"],"Deepak Chahar":[-3,-8,"P"],"Saurabh Kumar":[-5,1,"S"],"Tripuresh Singh":[11,6,"A"],"Prashant Solanki":[0,1,"S"],"Raj Limbani":[6,-2,"P"],"Zeeshan Ansari":[19,-4,"S"],"Shivam Shukla":[-5,11,"S"],"Mayank Rawat":[-1,-2,"B"],"Robin Minz":[6,0,"W"],"Harsh Raj":[-4,0,"P"],"Digvesh Rathi":[-2,-8,"S"],"Satyanarayana Raju":[-4,4,"P"],"Vanshaj Sharma":[-27,11,"S"],"Ishant Sharma":[-3,-5,"P"],"Kuldip Yadav":[-7,4,"P"],"Tripurana Vijay":[-36,5,"S"],"Abhilash Shetty":[-4,2,"P"],"Mohammed Izhar":[-3,8,"P"],"Sayan Ghosh":[-1,9,"P"],"Bailapudi Yeswanth":[43,3,"S"],"Emanjot Chahal":[-21,6,"S"],"Mangesh Yadav":[-1,-23,"B"],"Safvan Patel":[-5,0,"P"],"Saurabh Dubey":[5,-1,"P"],"KM Asif":[-3,-2,"P"],"Amit Kumar":[-5,0,"S"],"Simarjeet Singh":[-2,-5,"P"],"Akash Madhwal":[0,-11,"P"],"Vikalp Tiwari":[-1,0,"B"],"Mahli Beardman":[-2,0,"P"],"Vihaan Malhotra":[-1,0,"B"],"Mohit Rathee":[-2,0,"S"],"Chris Green":[-3,0,"S"],"Vidwath Kaverappa":[-2,0,"P"],"Vijay Kumar":[-1,2,"P"],"Swapnil Singh":[-3,0,"S"],"Hrithik Shokeen":[-1,0,"S"]};
+/* 0.8.1: franchise bidding styles from the real 2022 and 2025 mega auctions (stats/auction_hist/gen_style.py). A tilt is only set where the team sat on the same side of the league average both times. bat/ar/pace/spin/os/old multiply the bid; star scales how much of the purse one player may take; back is the premium for a player the team just released; ret = players retained before a mega auction [min, max]. */
+const IPL_STYLE = {"CSK": {"bat": 0.85, "old": 0.86, "back": 1.25, "ret": [4, 5], "note": "Buys its own players back: 9 in 2022, 4 in 2025."}, "MI": {"ar": 1.1, "os": 1.18, "ret": [4, 5], "note": "Overseas players took 52% and 61% of its spend (league 43, 40)."}, "RCB": {"spin": 0.75, "os": 1.13, "old": 1.3, "star": 0.8, "ret": [3, 3], "note": "Spreads money over several big buys; 31% and 65% on players aged 32+; 1% and 4% on spinners."}, "KKR": {"ar": 1.3, "pace": 0.75, "spin": 0.75, "os": 0.88, "old": 0.85, "star": 1.25, "back": 1.25, "ret": [4, 6], "note": "All-rounders took 51% and 49%; bought back 6 of its own each time."}, "SRH": {"pace": 0.89, "ret": [3, 5], "note": "No settled pattern across the two mega auctions."}, "RR": {"ar": 0.75, "pace": 1.24, "spin": 1.3, "ret": [3, 6], "note": "Bowlers first: pace 36% and 59%, spin 11% and 24%."}, "DC": {"ar": 0.75, "pace": 1.26, "ret": [4, 4], "note": "Fast bowlers 48% and 46%; all-rounders only 20% and 9%."}, "PBKS": {"ar": 1.11, "pace": 0.84, "spin": 1.3, "star": 0.8, "ret": [2, 2], "note": "Retained only 2 before each mega auction; spinners 8% and 16% (league 4, 8)."}, "GT": {"ar": 0.82, "pace": 1.26, "star": 0.8, "ret": [5, 5], "note": "Fast bowlers took 42% and 54% (league 27, 36)."}, "LSG": {"spin": 0.75, "ret": [5, 5], "note": "No settled pattern; 1% on spinners both times."}};
+/* 2026 franchise of players in the real 2027 auction list (for buy-backs) */
+const IPL_EX = {"2027": {"Karun Nair": "DC", "Pathum Nissanka": "DC", "Shimron Hetmyer": "RR", "Dian Forrester": "CSK", "Rachin Ravindra": "KKR", "Wanindu Hasaranga": "LSG", "Connor Esterhuizen": "GT", "Rahul Tripathi": "KKR", "Akash Deep": "KKR", "Anrich Nortje": "LSG", "Avesh Khan": "LSG", "Deepak Chahar": "MI", "Jaydev Unadkat": "SRH", "Matheesha Pathirana": "KKR", "Trent Boulth": "MI", "Tushar Deshpande": "RR", "Allah Mohammad Ghazanfar": "MI", "Himmat Singh": "LSG", "Mahipal Lomror": "MI", "Nitish Rana": "DC", "Sahil Parakh": "DC", "Shahrukh Khan": "GT", "Krish Bhagat": "MI", "Nehal Wadhera": "PBKS", "Prashant Veer": "CSK", "Abishek Porel": "DC", "Ravi Singh": "RR", "Tejasvi Dahiya": "KKR", "Naman Tiwari": "LSG", "Onkar Tarmale": "SRH", "Mayank Markande": "MI", "Satvik Deswal": "RCB", "Kuldeep Sen": "RR", "Shivam Mavi": "SRH", "Spencer Johnson": "CSK", "Umran Malik": "KKR", "Vihaan Malhotra": "RCB", "Emanoj Singh Chahal": "RR", "Mangesh Yadav": "RCB", "Yudhir Singh": "RR", "Robin Minz": "MI", "Ruchit Ahir": "MI", "Ishart Sharma": "GT", "Amit Kumar": "SRH", "Vignesh Puthur": "RR", "Vishal Nishad": "PBKS", "Adam Milne": "RR", "Blessing Muzarabani": "KKR", "Dilshan Madushanka": "SRH", "Gerald Coetzee": "SRH", "Ajay Mandal": "DC", "Kuldip Yadav": "CSK", "Zak Foulkes": "CSK", "Dushmantha Chameera": "DC", "Kwena Maphaka": "RR", "Danish Malewar": "MI", "Richard Gleeson": "RCB", "Atharva Ankolekar": "MI", "Daksh Kamra": "KKR", "Swapnil Singh": "RCB", "Aman Khan": "CSK", "Mayank Rawat": "MI", "Praveen Dubey": "PBKS"}};
 
 /* Boundary Rush Manager — career logic (national team + IPL franchise). No DOM.
    Depends on: roster (allPlayers, fmtP, pickXI, autoSquad, CTRY, SQUAD_SIZE), ENG, cdata (BIRTH, NAMES, IPL, IPL_GROUPS). */
@@ -2965,9 +2970,10 @@ const CAR = (() => {
     }
     return { got, missed };
   }
+  const ROLE_TGT = { B: 6, W: 2, A: 5, P: 6, S: 3 };
   function need(C, k, p) {
     const sq = frSquad(C, k).map(x => wp(C, x.name)); const cnt = { B: 0, W: 0, A: 0, P: 0, S: 0 }; sq.forEach(q => cnt[q.role]++);
-    const tgt = { B: 6, W: 2, A: 5, P: 6, S: 3 };
+    const tgt = ROLE_TGT;
     let m = cnt[p.role] < tgt[p.role] ? 1.25 : cnt[p.role] > tgt[p.role] ? .55 : .9;
     if (sq.length >= 22) m *= .6;
     return m;
@@ -2975,12 +2981,29 @@ const CAR = (() => {
   function slotsOK(C, k, p) { const sq = frSquad(C, k); if (sq.length >= 25) return false; if (isOverseas(p) && sq.filter(x => isOverseas(wp(C, x.name))).length >= 8) return false; return true; }
   function reserve(C, k, extra = 1) { const n = frSquad(C, k).length + extra; return Math.max(0, 18 - n) * .3; }
   function pressure(C, k) { const T = C.teams[k], left = Math.max(1, 21 - T.squad.length); return clamp(T.purse / (left * 3.2), .55, 1.7); }
+  /* franchise bidding style (IPL_STYLE, from the real 2022 and 2025 mega auctions): role, overseas and age tilts stay within 0.7-1.3;
+     a player the team has just released can go beyond that for the teams that really buy their own back */
+  const STYLE_G = typeof process !== 'undefined' && process.env && process.env.STYLE_G ? +process.env.STYLE_G : .5;
+  const styleOf = k => (typeof IPL_STYLE !== 'undefined' && IPL_STYLE[k]) || {};
+  const exTeam = (C, n) => (C.ex && C.ex[n]) || (C.au && C.au.real && typeof IPL_EX !== 'undefined' && IPL_EX[C.au.real] && IPL_EX[C.au.real][n]) || null;
+  function styleMul(C, k, p) {
+    // damped: in an open auction a small edge already wins most lots of a kind. A dislike counts half as much as a liking, so no team starves a role.
+    const d = x => { const v = Math.pow(x || 1, STYLE_G); return v < 1 ? 1 - (1 - v) * .5 : v; };
+    const s = styleOf(k); let m = d(s[p.role === 'A' ? 'ar' : p.role === 'P' ? 'pace' : p.role === 'S' ? 'spin' : 'bat']);
+    if (m < 1) { const sq = frSquad(C, k); if (sq.length >= 8 && sq.filter(x => wp(C, x.name).role === p.role).length < ROLE_TGT[p.role] / 2) m = 1; } // short of this role: the dislike is dropped
+    if (isOverseas(p)) m *= d(s.os);
+    if (p.age >= 32) m *= d(s.old);
+    if (s.star && (p._v || 0) >= 8) m *= d(1 + (s.star - 1) * .4);
+    m = clamp(m, .7, 1.3);
+    if (s.back && exTeam(C, p.name) === k) m *= s.back;
+    return m;
+  }
   function maxBid(C, k, p, noNoise) {
     const T = C.teams[k];
     if (!slotsOK(C, k, p)) return 0;
     const nz = noNoise ? 1.05 : (T.noise[p.name] ?? (T.noise[p.name] = .8 + R() * .45));
-    const cap = T.purse * (T.squad.length < 6 ? .24 : .4);
-    return Math.max(0, Math.min(p._v * need(C, k, p) * nz * pressure(C, k), T.purse - reserve(C, k), Math.max(cap, 2)));
+    const cap = T.purse * (T.squad.length < 6 ? .24 : .4) * (styleOf(k).star || 1);
+    return Math.max(0, Math.min(p._v * need(C, k, p) * nz * pressure(C, k) * styleMul(C, k, p), T.purse - reserve(C, k), Math.max(cap, 2)));
   }
   function openLot(C) {
     const A = C.au;
@@ -3186,17 +3209,20 @@ const CAR = (() => {
   }
   function aiRetain(C) {
     const mega = megaYear(C.year);
+    C.ex = {}; // who released whom this year: some teams bid harder to get their own players back
     for (const k of FR_CODES) {
       if (k === C.team) continue;
-      const T = C.teams[k];
+      const T = C.teams[k], before = T.squad.map(s => s.name);
       const ranked = T.squad.map(s => ({ s, p: wp(C, s.name) })).filter(o => o.p && !o.p.retired).map(o => ({ ...o, v: value(o.p) }));
       if (mega) { // keep the best 3-6, priced on the retention slabs
-        const top = ranked.sort((a, b) => b.v - a.v).filter(o => o.v >= 6).slice(0, 4 + Math.floor(R() * 3));
+        const rt = styleOf(k).ret || [4, 6]; // how many this franchise really kept before the 2022 and 2025 mega auctions
+        const top = ranked.sort((a, b) => b.v - a.v).filter(o => o.v >= 6).slice(0, rt[0] + Math.floor(R() * (rt[1] - rt[0] + 1)));
         T.squad = top.map((o, i) => ({ name: o.s.name, price: RET_SLABS[i] }));
       } else { // mini year: keep players worth their contract, release the rest
         const keep = ranked.sort((a, b) => (b.v - b.s.price) - (a.v - a.s.price)).filter(o => o.v >= o.s.price * .75).slice(0, 20);
         T.squad = keep.map(o => o.s);
       }
+      const kept = new Set(T.squad.map(s => s.name)); before.forEach(n => { if (!kept.has(n)) C.ex[n] = k; });
     }
   }
   function applyRetention(C, keepNames) {
@@ -3276,7 +3302,7 @@ const CAR = (() => {
   }
   function retPurse(C, names) { const R = retentionRules(C), T = C.teams[C.team]; if (R.kind === 'initial') return r2(T.purse + T.squad.filter(s => !names.includes(s.name)).reduce((s, x) => s + x.price, 0)); return r2(R.cap - retCost(C, names)); }
   function megaSlab(C, names, n) { const o = names.slice().sort((a, b) => value(wp(C, b)) - value(wp(C, a))); const i = o.indexOf(n); return i >= 0 ? RET_SLABS[i] : null; }
-  return { retPurse, megaSlab, retentionRules, retCost, capFor, megaYear, newDual, iplReady, dualYearEnd, migrate, requestPitch, domesticRound, NATIONS, WTC_NATIONS, FNAME, MONTH, FK, START_YEAR, primary, makeWorld, wp, bestXI, nationPool, autoSquadC, effP, teamStrength, xiObjects,
+  return { styleOf, styleMul, exTeam, retPurse, megaSlab, retentionRules, retCost, capFor, megaYear, newDual, iplReady, dualYearEnd, migrate, requestPitch, domesticRound, NATIONS, WTC_NATIONS, FNAME, MONTH, FK, START_YEAR, primary, makeWorld, wp, bestXI, nationPool, autoSquadC, effP, teamStrength, xiObjects,
     ensureFit, newNational, morale, captaincy, setCaptain, defaultCapt, returnChance, askReturn, askedThisYear, advance, userMatch, recordResult, rankings, rankOf, wtcTable, seriesTally, groupTable, eventStage, seasonEnd, acceptOffer, allMatches, involves, avgRank, pitchFor,
     tossAndBat, newFranchise, frAdvance, frUserMatch, frRecord, frTable, frSeasonEnd, applyRetention, frAcceptOffer, frCaps, frTeamOf, value, basePrice, userBid, userPass, userCanBid, autoUserBid, skipSet, isOverseas, frStage, simToEnd, summarize, inc, starPow, setName, reserveFor, userBlocked, skipBlocked, bidUpTo, runToTarget, runShortlist };
 })();
@@ -4376,7 +4402,7 @@ SCREENS.auction = () => {
    ${shortStrip(C)}
    <div class="auside"><button class="btn ghost" data-act="auSkip">Skip rest of this set</button>${Object.keys(short).length ? `<button class="btn ghost ${S.shortArm ? 'warn2' : ''}" data-act="auRunShort">${S.shortArm ? 'Tap again: bid up to my limits on my shortlist and pass on everyone else' : 'Assistant finishes with my shortlist'}</button>` : ''}<button class="btn ghost ${S.autoArm ? 'warn2' : ''}" data-act="auAuto">${S.autoArm ? 'Tap again: assistant finishes the auction' : 'Assistant finishes my auction'}</button></div>
    </section><section class="tc auright"><details class="audet" ${TAB() ? 'open' : ''}><summary>Your squad (${me.squad.length})</summary>${me.squad.map(s => `<div class="prow">${cPlayerRow(CW(s.name), 'T20', '', { os: true, price: s.price, noForm: true })}</div>`).join('') || '<div class="sub">No players yet.</div>'}</details>
-   <details class="audet" ${TAB() ? 'open' : ''}><summary>Other franchises</summary><table class="sc"><tr><th>Team</th><th>Players</th><th>Overseas</th><th>Purse</th></tr>${Object.values(C.teams).filter(t => t.code !== C.team).map(t => `<tr><td>${t.code}</td><td>${t.squad.length}</td><td>${t.squad.filter(s => CAR.isOverseas(CW(s.name))).length}</td><td>${cr(t.purse)}</td></tr>`).join('')}</table></details></section></div></div>`;
+   <details class="audet" ${TAB() ? 'open' : ''}><summary>Other franchises</summary><table class="sc"><tr><th>Team</th><th>Players</th><th>Overseas</th><th>Purse</th></tr>${Object.values(C.teams).filter(t => t.code !== C.team).map(t => `<tr><td>${t.code}</td><td>${t.squad.length}</td><td>${t.squad.filter(s => CAR.isOverseas(CW(s.name))).length}</td><td>${cr(t.purse)}</td></tr>${CAR.styleOf(t.code).note ? `<tr class="stn"><td colspan="4">${esc(CAR.styleOf(t.code).note)}</td></tr>` : ''}`).join('')}</table><div class="sub stsrc">How each team bids follows its real spending at the 2022 and 2025 mega auctions (figures are 2022, then 2025).</div></details></section></div></div>`;
 };
 /* ---- auction shortlist: star targets with a limit, jump to them, explore the whole list ---- */
 function lotsAhead(C) { const A = C.au, out = []; for (let si = A.si; si < A.sets.length; si++) A.sets[si].lots.forEach((n, i) => { if (si > A.si || i > A.li) out.push({ n, set: A.sets[si].name, si }); }); return out; }
