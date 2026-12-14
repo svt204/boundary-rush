@@ -1666,7 +1666,7 @@ const ENG = (() => {
     if (isHuman(m, inn.bowl)) { const t = m.tac[inn.bowl]; if (t.field === 'custom' && t.custom && t.custom.length) return fieldMult(m, inn, t.custom, spin); return FIELD[t.field] || FIELD.bal; }
     return FIELD[inn.field] || FIELD.bal;
   }
-  const CAL = { T20: { off: 1.015, w: .68, b: .80, k: .07, kb: .086, c: .6 }, ODI: { off: 2.072, w: .95, b: 1.02, k: .07, kb: .091, c: .6 }, TEST: { off: 1.888, w: 1.08, b: 1.5, k: .18, kb: .106, c: .6 } };
+  const CAL = { T20: { off: 1.015, w: .68, b: .80, k: .07, kb: .086, c: .6 }, ODI: { off: 2.072, w: .95, b: 1.02, k: .07, kb: .091, c: .6 }, TEST: { off: 1.888, w: 1.12, b: 1.44, k: .18, kb: .106, c: .6 } };
   /* Surfaces. b/w scale boundaries and wickets for every ball (slow or seaming pitches are hard to hit on whoever bowls);
      pace/spin shift bowler effectiveness. Tests: green eases by day, dusty turns more each day. */
   const PITCH = { balanced: { b: 1, w: 1, pace: 0, spin: 0 }, flat: { b: 1.1, w: .86, pace: -3, spin: -3 },
@@ -1676,6 +1676,9 @@ const ENG = (() => {
     ODI: [{ b: 1.1, w: .95, r: .95 }, { b: .83, w: .88, r: 1.05 }, { b: 1.75, w: 1.3, r: 1.15 }] };
   const phaseOf = (m, inn) => { const F = FMT[m.format]; return !F.quota ? -1 : inn.overNo < F.pp ? 0 : inn.overNo < F.death ? 1 : 2; };
   const CHASE = { T20: 1.12, ODI: 1.12, TEST: 1 }; // scoreboard pressure on the side batting second
+  const CONF_BALL = { T20: { dot: -.55, one: .1, two: .3, three: .35, four: 1.8, six: 2.5, stay: 0 },
+    ODI: { dot: -.3, one: .15, two: .35, three: .4, four: 1.6, six: 2.2, stay: .02 },
+    TEST: { dot: -.07, one: .2, two: .35, three: .4, four: 1.2, six: 1.8, stay: .045 } };
   const LEAGUE = { b: 1.1, w: .95 };
   let E_TB = 2.7; // Test batting tempo (modern Tests score ~3.5 an over) // IPL: impact player depth, smaller grounds
   /* Test weather: overs lost at the end of a day to rain or bad light (a session, two, or the whole day). */
@@ -2027,6 +2030,7 @@ const ENG = (() => {
       inn.ob.push('W');
       bw.seq = (bw.seq || 0) + (credit ? 1 : 0);
       if (credit && bw.seq >= 3) { ev(m, { t: 'milestone', kind: 'hattrick', text: `HAT-TRICK for ${wp.name}!` }); }
+      if (credit && bw.w === 5) wp.conf = clamp(wp.conf + 8, 5, 98);
       if (credit && bw.w === 5) ev(m, { t: 'milestone', kind: 'fivefer', text: `Five wickets for ${wp.name}!` });
       inn.slot = who === inn.str ? 'str' : 'non';
       if (credit) wp.conf = clamp(wp.conf + 7, 5, 98);
@@ -2037,12 +2041,16 @@ const ENG = (() => {
       return e;
     }
     bw.seq = 0;
-    if (!ext) { const db = { dot: -.5, one: .25, two: .45, three: .5, four: 2.2, six: 3 }[out], dw = { dot: .5, one: -.05, two: -.3, three: -.4, four: -2, six: -3 }[out];
-      bp.conf = clamp(bp.conf + db, 5, 98); wp.conf = clamp(wp.conf + dw, 5, 98); }
+    if (!ext) { // confidence by format: in Tests dots are normal and time at the crease builds belief; in T20s dots hurt
+      const CT = CONF_BALL[m.format], db = CT[out] + (c.b > 20 ? CT.stay : 0);
+      bp.conf = clamp(bp.conf + db, 5, 98); wp.conf = clamp(wp.conf - CT[out] * .8, 5, 98); }
     if (nob) wp.conf = clamp(wp.conf - 1, 5, 98);
     e.text = (nob ? 'No-ball! ' : '') + (fh ? 'Free hit: ' : '') + (ext ? (ext === 4 ? 'Four byes' : (e.ext === 'lb' ? 'Leg bye' : 'Bye')) : pk(T[out]));
     inn.ob.push(nob ? (runs ? runs + 'nb' : 'nb') : ext ? ext + (e.ext === 'lb' ? 'lb' : 'b') : String(runs));
     ev(m, e);
+    if (before50 < 50 && c.r >= 50) bp.conf = clamp(bp.conf + 6, 5, 98);
+    if (before50 < 100 && c.r >= 100) bp.conf = clamp(bp.conf + 10, 5, 98);
+    if (before50 < 200 && c.r >= 200) bp.conf = clamp(bp.conf + 8, 5, 98);
     if (before50 < 50 && c.r >= 50 && c.r < 100) ev(m, { t: 'milestone', kind: '50', text: `FIFTY for ${c.name} (${c.b} balls)` });
     if (before50 < 100 && c.r >= 100) ev(m, { t: 'milestone', kind: '100', text: `HUNDRED for ${c.name}! (${c.b} balls)` });
     if (before50 < 200 && c.r >= 200) ev(m, { t: 'milestone', kind: '200', text: `DOUBLE HUNDRED for ${c.name}!` });
