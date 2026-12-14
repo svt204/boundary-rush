@@ -36,7 +36,8 @@ input[type=checkbox]{width:22px;height:22px;accent-color:#ffcf40}
 .seg{display:flex;background:#0d1218;border-radius:11px;padding:3px;gap:3px;flex-wrap:wrap}
 .seg button{flex:1;min-width:60px;padding:10px 4px;border:0;border-radius:8px;background:transparent;color:#c9d1da;font-size:14px;font-weight:650;font-family:inherit}
 .seg button.on{background:#ffcf40;color:#0a0d12}
-.seg.sm button{padding:8px 3px;font-size:13px;min-width:50px}
+.seg.sm button{padding:8px 3px;font-size:13px;min-width:44px}
+.autoh{font-weight:500;color:#8b97a5;font-size:12px;margin-left:6px}
 .toggle{display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid #232d39;gap:10px}
 .toggle.sm{padding:8px 0 0;border:0;font-size:13px;color:#8d98a6}
 .muted{color:#8d98a6}
@@ -2767,7 +2768,7 @@ const ENG = (() => {
   }
   /* field in effect for the current ball */
   function curField(m, inn, spin) {
-    if (isHuman(m, inn.bowl)) { const t = m.tac[inn.bowl]; if (t.field === 'custom' && t.custom && t.custom.length) return fieldMult(m, inn, t.custom, spin); return FIELD[t.field] || FIELD.bal; }
+    if (manF(m, inn.bowl)) { const t = m.tac[inn.bowl]; if (t.field === 'custom' && t.custom && t.custom.length) return fieldMult(m, inn, t.custom, spin); return FIELD[t.field] || FIELD.bal; }
     if (inn.fby && inn.fby[inn.str]) inn.field = inn.fby[inn.str];
     return FIELD[inn.field] || FIELD.bal;
   }
@@ -2797,7 +2798,7 @@ const ENG = (() => {
   function newMatch(o) {
     const F = FMT[o.format];
     const m = { v: 1, format: o.format, teams: o.teams, pitch: o.pitch || 'balanced', human: o.human || [false, false],
-      auto: [false, false], innings: [], tac: [{ agg: 3, field: 'bal' }, { agg: 3, field: 'bal' }],
+      auto: [false, false], innings: [], tac: [{ agg: 3, field: 'bal', aauto: true, fauto: true }, { agg: 3, field: 'bal', aauto: true, fauto: true }],
       day: 1, dayBalls: 0, result: null, pending: null, events: [], toss: o.toss || null, followOn: false,
       lg: o.league != null ? !!o.league : o.teams.some(t => /^ipl-/.test(String(t.id || ''))) };
     m.capLv = o.capLv || (typeof process !== 'undefined' && process.env && process.env.CAP_LV ? process.env.CAP_LV.split(',').map(Number) : [1, 1]);
@@ -2849,15 +2850,17 @@ const ENG = (() => {
     if (test) { e += spin ? -3 * Math.max(0, 1 - ao / 25) + (ao > 50 ? 2 : 0) : 6 * Math.max(0, 1 - ao / 20) + (ao > 50 ? 2 : 0); }
     else if (inn.overNo < 6) e += spin ? -1 : 3;
     e -= (100 - p.energy) * 0.1;
-    e += (p.bform || 0) * .5;
-    e += ((p.conf == null ? 50 : p.conf) - 50) * .06;
+    e += (p.bform || 0) * FORM_W * .5;
+    e += ((p.conf == null ? 50 : p.conf) - 50) * CONF_W;
     e += m.teams[inn.bowl].tacB || 0;
     return e;
   }
+  let FORM_W = 2, CONF_W = .12; // 0.8.8: form and confidence count double (were 1 and .06)
+  if (typeof process !== 'undefined' && process.env && process.env.FORM_W) { FORM_W = +process.env.FORM_W; CONF_W = .06 * FORM_W; }
   const SPEC = { r: { TEST: 3, ODI: -2, T20: -6 }, w: { TEST: -5, ODI: 1, T20: 1 }, s: { TEST: -8, ODI: -3, T20: 3 } };
   const FIDX = { TEST: 0, ODI: 1, T20: 2 };
   const specAdj = (m, p, k) => { const a = k ? p.fw : p.fb; return a ? (a[FIDX[m.format]] || 0) : 0; };
-  function batEff(m, p) { const c = CAL[m.format].c; return 60 + (p.bat + (p.bat > 40 ? specAdj(m, p, 0) : 0) - 60) * c + (p.form || 0) + ((p.conf == null ? 50 : p.conf) - 50) * .06; }
+  function batEff(m, p) { const c = CAL[m.format].c; return 60 + (p.bat + (p.bat > 40 ? specAdj(m, p, 0) : 0) - 60) * c + (p.form || 0) * FORM_W + ((p.conf == null ? 50 : p.conf) - 50) * CONF_W; }
 
   /* ------------------------------------------------------------ AI */
   function aiAgg(m) {
@@ -2906,7 +2909,7 @@ const ENG = (() => {
   function aiField(m) {
     const inn = cur(m), lv = capLv(m, inn.bowl), wp = inn.cur ? P(m, inn.bowl, inn.cur) : null;
     if (lv <= 0 || !wp) return legacyField(m);
-    const plan = isHuman(m, inn.bat) ? m.tac[inn.bat].agg : aiAgg(m), wv = wicketWorth(m, inn);
+    const plan = manA(m, inn.bat) ? m.tac[inn.bat].agg : aiAgg(m), wv = wicketWorth(m, inn);
     const opts = maxDeep(m, inn) <= 2 ? ['bal', 'att'] : ['bal', 'att', 'def']; // no spread field in the powerplay
     const worth = (i, f) => { const bp = m.teams[inn.bat].xi[i], pr = probs(m, inn, bp, wp, inn.card[i], clamp(plan * .7 + natAgg(bp) * .3, 1, 5), f); return pr.wkt * wv - (pr.one + 2 * pr.two + 3 * pr.three + 4 * pr.four + 6 * pr.six); };
     const pick = u => { let best = 'bal', bu = -1e9; for (const f of opts) { const x = u(f); if (x > bu) { bu = x; best = f; } } return best; };
@@ -3060,6 +3063,8 @@ const ENG = (() => {
     return null;
   }
   const isHuman = (m, t) => m.human[t] && !m.auto[t];
+  // the user's field and batting approach stay with the assistant (same brain as a Normal computer captain) until he sets one himself
+  const manF = (m, t) => isHuman(m, t) && !m.tac[t].fauto, manA = (m, t) => isHuman(m, t) && !m.tac[t].aauto;
   function resolveAI(m) {
     const d = m.pending; if (!d) return;
     if (d.type === 'bowler') setBowler(m, aiBowler(m));
@@ -3071,7 +3076,7 @@ const ENG = (() => {
     inn.undo = { name, isNew: !inn.bowlers[name], spell: inn.bowlers[name] ? inn.bowlers[name].spell : 0 };
     if (!inn.bowlers[name]) inn.bowlers[name] = { b: 0, r: 0, w: 0, m: 0, wd: 0, nb: 0, spell: 0, lastOver: -9, ord: Object.keys(inn.bowlers).length };
     const b = inn.bowlers[name]; if (inn.overNo - b.lastOver > 2) b.spell = 0;
-    inn.field = isHuman(m, inn.bowl) ? m.tac[inn.bowl].field : aiField(m);
+    inn.field = manF(m, inn.bowl) ? m.tac[inn.bowl].field : aiField(m);
     inn.ob = []; inn.overRuns = 0; inn.overWk = 0;
   }
 
@@ -3087,7 +3092,7 @@ const ENG = (() => {
     const inn = cur(m); const c = inn.card[idx]; c.in = true; m.pending = null;
     if (inn.card[inn.str].out) inn.str = idx; else inn.non = idx;
     inn.part = { r: 0, b: 0 };
-    if (inn.cur && !isHuman(m, inn.bowl) && capLv(m, inn.bowl) >= 2) inn.field = aiField(m); // a sharp captain resets the field for the new batter
+    if (inn.cur && !manF(m, inn.bowl) && capLv(m, inn.bowl) >= 2) inn.field = aiField(m); // a sharp captain resets the field for the new batter
   }
   function decideFollowOn(m, enforce) {
     m.pending = null; m.followOn = enforce;
@@ -3151,7 +3156,7 @@ const ENG = (() => {
     if (m.result) return null;
     const inn = cur(m), F = FMT[m.format], bi = m.teams[inn.bat], bo = m.teams[inn.bowl];
     const c = inn.card[inn.str], bp = bi.xi[inn.str], wp = P(m, inn.bowl, inn.cur), bw = inn.bowlers[inn.cur];
-    const plan = isHuman(m, inn.bat) ? m.tac[inn.bat].agg : aiAgg(m);
+    const plan = manA(m, inn.bat) ? m.tac[inn.bat].agg : aiAgg(m);
     const a = clamp(plan * .7 + natAgg(bp) * .3, 1, 5); // batters play partly their own way
     const spin = wp.bt === 's';
     const e = { t: 'ball', ov: ovStr(inn.balls), bowler: wp.name, batter: bp.name, runs: 0, ext: null, wkt: null };
@@ -3560,7 +3565,7 @@ const CAR = (() => {
   }
   function healTeam(C, names) { for (const n of names) { const p = wp(C, n); if (p && p.inj > 0) p.inj--; } }
   function xiObjects(C, names) { return names.map(n => { const p = wp(C, n); return { name: p.name, c: p.c, role: p.role, bat: p.bat, bowl: p.bowl, bt: p.bt, st: p.st, spec: p.spec, ...batVs(p.name, p.c), ...fadjOf(p.name), ...capOf(p.name), form: p.form * .8, bform: p.bform, conf: p.conf == null ? clamp(50 + p.form * 2 + p.bform * 2, 15, 85) : p.conf }; }); }
-  const effP = (p, f) => fmtP({ ...p, ...fadjOf(p.name), bat: p.bat + p.form * .4, bowl: p.bowl + p.bform * .4 }, f);
+  const effP = (p, f) => fmtP({ ...p, ...fadjOf(p.name), bat: p.bat + p.form * .8, bowl: p.bowl + p.bform * .8 }, f);
   const selC = (p, f) => selP(effP(p, f), f);
   function bestXI(C, names, f, maxOverseas, homeC) {
     let ps = names.map(n => wp(C, n)).filter(p => p && !p.inj && !p.retired);
@@ -3608,7 +3613,7 @@ const CAR = (() => {
     else C.news.push(`${n} turns down a ${FMT_LONG[f]} comeback`);
     return { ok };
   }
-  function autoSquadC(C, c, f) { return autoSquad(nationPool(C, c, f).filter(p => !p.inj).map(p => ({ ...p, bat: p.bat + p.form * .4, bowl: p.bowl + p.bform * .4 })), f); }
+  function autoSquadC(C, c, f) { return autoSquad(nationPool(C, c, f).filter(p => !p.inj).map(p => ({ ...p, bat: p.bat + p.form * .8, bowl: p.bowl + p.bform * .8 })), f); }
   function teamStrength(C, names, f) { const xi = names.slice(0, 11).map(n => effP(wp(C, n), f)); const bats = xi.map(p => p.bat).sort((a, b) => b - a).slice(0, 7), bowls = xi.map(p => p.bowl).sort((a, b) => b - a).slice(0, 5); return (bats.reduce((s, x) => s + x, 0) / 7 + bowls.reduce((s, x) => s + x, 0) / 5) / 2; }
 
   /* ---------------------------------------------------------- running a match */
@@ -5186,7 +5191,7 @@ function spellCap(m, p) { if (m.format === 'T20') return 2; if (m.format === 'OD
 function rotationPick(m) { return E.aiBowler(m); }
 function bowlerPicker(m) {
   const inn = E.cur(m), F = E.FMT[m.format], el = E.eligible(m, true), sugg = rotationPick(m), o = otherEnd(m);
-  const fs = m.tac[inn.bowl].field;
+  const fs = m.tac[inn.bowl].fauto ? 'auto' : m.tac[inn.bowl].field;
   // most recently used first, so your rotation stays at the top; fresh options after, best first
   const rec = n => inn.bowlers[n] ? inn.bowlers[n].lastOver : -99;
   const isPT = p => p.bowl < 45 && p.role !== 'P' && p.role !== 'S';
@@ -5194,7 +5199,7 @@ function bowlerPicker(m) {
   const hidden = all.filter(p => isPT(p) && !inn.bowlers[p.name] && p.name !== sugg);
   const list = S.showPT ? all : all.filter(p => !hidden.includes(p));
   return `<div class="dec"><div class="dt">Who bowls the next over?</div>
-   <div class="seg sm">${Object.entries(E.FIELD_NAME).map(([k, n]) => `<button class="${fs === k ? 'on' : ''}" data-act="field" data-v="${k}">${n}</button>`).join('')}<button class="${fs === 'custom' ? 'on' : ''}" data-act="fedOpen">Custom</button></div>
+   <div class="seg sm"><button class="${fs === 'auto' ? 'on' : ''}" data-act="field" data-v="auto">Auto</button>${Object.entries(E.FIELD_NAME).map(([k, n]) => `<button class="${fs === k ? 'on' : ''}" data-act="field" data-v="${k}">${n}</button>`).join('')}<button class="${fs === 'custom' ? 'on' : ''}" data-act="fedOpen">Custom</button></div>
    ${list.map(p => { const b = inn.bowlers[p.name]; const eff = Math.round(E.bowlEff(m, inn, p));
      const left = F.quota ? `${F.quota - Math.floor((b?.b || 0) / 6)} ov left` : '';
      const spell = b && inn.overNo - b.lastOver <= 2 && b.spell ? ` · spell ${b.spell}` : '';
@@ -5315,8 +5320,8 @@ function controls(m) {
   if (d && d.team === me && !m.auto[me]) return d.type === 'bowler' ? bowlerPicker(m) : d.type === 'batter' ? batterPicker(m) : followOnPicker(m);
   const batting = inn.bat === me, t = m.tac[me];
   const plan = batting
-    ? `<div class="pl">Batting approach</div><div class="seg sm">${[1, 2, 3, 4, 5].map(a => `<button class="${t.agg === a ? 'on' : ''}" data-act="agg" data-v="${a}">${E.AGG_NAME[a]}</button>`).join('')}</div>`
-    : `<div class="pl">Field setting</div><div class="seg sm">${Object.entries(E.FIELD_NAME).map(([k, n]) => `<button class="${t.field === k ? 'on' : ''}" data-act="field" data-v="${k}">${n}</button>`).join('')}<button class="${t.field === 'custom' ? 'on' : ''}" data-act="fedOpen">${t.field === 'custom' ? 'Custom ✎' : 'Custom'}</button></div>
+    ? `<div class="pl">Batting approach${t.aauto ? ` <span class="autoh">assistant is playing: ${E.AGG_NAME[Math.max(1, Math.min(5, Math.round(E.aiAgg(m))))]}</span>` : ''}</div><div class="seg sm"><button class="${t.aauto ? 'on' : ''}" data-act="agg" data-v="0">Auto</button>${[1, 2, 3, 4, 5].map(a => `<button class="${!t.aauto && t.agg === a ? 'on' : ''}" data-act="agg" data-v="${a}">${E.AGG_NAME[a]}</button>`).join('')}</div>`
+    : `<div class="pl">Field setting${t.fauto && inn.cur ? ` <span class="autoh">assistant has set: ${E.FIELD_NAME[inn.field] || 'Balanced'}</span>` : ''}</div><div class="seg sm"><button class="${t.fauto ? 'on' : ''}" data-act="field" data-v="auto">Auto</button>${Object.entries(E.FIELD_NAME).map(([k, n]) => `<button class="${!t.fauto && t.field === k ? 'on' : ''}" data-act="field" data-v="${k}">${n}</button>`).join('')}<button class="${!t.fauto && t.field === 'custom' ? 'on' : ''}" data-act="fedOpen">${!t.fauto && t.field === 'custom' ? 'Custom ✎' : 'Custom'}</button></div>
        ${m.teams[me].capN ? `<div class="capline">Captain <b>${esc(m.teams[me].capN)}</b> · ${CAP_STYLE[m.teams[me].capSt] || ''}</div>` : ''}
        ${E.canChangeBowler(m) ? `<div class="chb"><span>Bowling: <b>${esc(inn.cur)}</b></span><button class="btn small ghost" data-act="chBowler">Change bowler</button></div>` : ''}`;
   const extra = [];
@@ -5460,10 +5465,12 @@ const ACT = {
   fedPreset: d => { S.fed.spots = E.PRESET[d.v].slice(); S.fed.sel = null; render(); },
   fedPick: d => { S.fed.sel = S.fed.sel === +d.v ? null : +d.v; render(); },
   fedSpot: d => { if (S.fed.sel == null) { toast('Tap a fielder first', 'm'); return; } S.fed.spots[S.fed.sel] = d.v; S.fed.sel = null; render(); },
-  fedUse: () => { const t = S.m.tac[S.me]; t.field = 'custom'; t.custom = S.fed.spots.slice(); S.fed = null; S.screen = 'match'; save(); render(); toast('Custom field set', 'm'); },
+  fedUse: () => { const t = S.m.tac[S.me]; t.fauto = false; t.field = 'custom'; t.custom = S.fed.spots.slice(); S.fed = null; S.screen = 'match'; save(); render(); toast('Custom field set', 'm'); },
   cardInn: d => { S.cardInn = +d.v; render(); },
-  agg: d => { S.m.tac[S.me].agg = +d.v; save(); render(); },
-  field: d => { S.m.tac[S.me].field = d.v; const inn = E.cur(S.m); if (inn.bowl === S.me && inn.cur) inn.field = d.v; save(); render(); },
+  agg: d => { const t = S.m.tac[S.me]; if (+d.v === 0) t.aauto = true; else { t.aauto = false; t.agg = +d.v; } save(); render(); },
+  field: d => { const t = S.m.tac[S.me], inn = E.cur(S.m), mine = inn.bowl === S.me && inn.cur;
+    if (d.v === 'auto') { t.fauto = true; if (mine) inn.field = E.aiField(S.m); } else { t.fauto = false; t.field = d.v; if (mine) inn.field = d.v; }
+    save(); render(); },
   sim: d => sim(d.v),
   bowl: d => { E.setBowler(S.m, d.n); save(); render(); },
   batIn: d => { E.setBatter(S.m, +d.i); save(); render(); },
