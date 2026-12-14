@@ -4488,7 +4488,7 @@ Object.assign(ACT, {
     const name = ('BoundaryRush ' + m.label).replace(/[^A-Za-z0-9 +-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) + ' ' + new Date(m.date).toISOString().slice(0, 10) + '.brsave';
     if (!IS_WV && typeof File === 'function' && navigator.canShare) {
       const file = new File([txt], name, { type: 'application/json' });
-      if (navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: 'Boundary Rush save' }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+      if (navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); /* no title: iOS saves it as an extra text file */ return; } catch (e) { if (e && e.name === 'AbortError') return; } }
     }
     if (!IS_WV) { try { const u = URL.createObjectURL(new Blob([txt], { type: 'application/json' })), a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); toast('Save file downloaded', 'm'); return; } catch (e) { } }
     S.exportCode = txt; render(); const t = document.getElementById('expCode'); if (t) { t.scrollIntoView({ block: 'center' }); t.select(); }
