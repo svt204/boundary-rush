@@ -307,10 +307,24 @@ textarea.code{display:block;width:100%;min-height:120px;margin:6px 0 8px;backgro
  .mgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.mgrid .lrow{margin:0}
  /* simple lists become two-column grids */
  .g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px;align-items:start}
- .tbody.tb-fix,.tbody.tb-players,.tbody.tb-squads,.tbody.tb-squad{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px;align-items:start}
+ .tbody.tb-fix,.tbody.tb-squads{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px;align-items:start}
  .tbody>:is(h3,.sub,.seg,table,details,.row,.warn,.tw){grid-column:1/-1}
  .tbody.tb-fix>.card{margin:7px 0}
  /* career hub "Next": the match on the left, objectives and news on the right */
+ /* player cards on tablets: two compact lines (name, details, rating, price | chips, form, recent scores) */
+ .prow{padding:9px 12px;margin:5px 0;min-height:0;gap:6px 10px;font-size:15.5px}
+ .pn2{flex-direction:row;flex-wrap:wrap;align-items:baseline;column-gap:10px;row-gap:1px}
+ .pn2 b{-webkit-line-clamp:1;white-space:nowrap;text-overflow:ellipsis;max-width:100%}
+ .pn2 small{font-size:12.5px}
+ .pdet{gap:4px 12px;padding-left:50px}
+ .pdet,.prow .grip~.pdet{padding-left:50px}
+ .prow .rt{width:44px}.prow .rt.w{width:58px}
+ .plist{max-width:900px}
+ /* inside the narrow side-by-side panes the details sit under the name again */
+ .pane .prow{padding:8px 10px;gap:4px 8px}
+ .pane .pn2{flex-direction:column;align-items:flex-start}
+ .pane .pn2 b{white-space:normal;-webkit-line-clamp:2}
+ .pane .pdet,.pane .prow .grip~.pdet{padding-left:34px}
  .hubn{grid-template-columns:minmax(0,1.25fr) minmax(0,.75fr)}
  .card.next .t.big2{font-size:28px}
  /* match: score, ground and controls left; commentary and scorecard right */
@@ -333,6 +347,9 @@ textarea.code{display:block;width:100%;min-height:120px;margin:6px 0 8px;backgro
  .wrap.wide[data-dctx]>h2,.wrap.wide[data-dctx]>.sub{margin-bottom:8px}
  .wrap.hub{max-width:1000px}
  #toasts{left:50%;right:auto;transform:translateX(-50%);width:min(560px,90vw)}
+}
+@media (min-width:700px) and (max-width:1099px){
+ .pane .pdet .dk,.pane .pdet .flast{display:none}
 }
 @media (min-width:1100px){
  .wrap{max-width:820px}.wrap.home{max-width:1060px}.wrap.hub{max-width:1120px}
@@ -3318,7 +3335,7 @@ function pool() {
   return `<div class="wrap"><div class="sticky"><div class="spread"><button class="back" data-act="go" data-s="squad">‹ Squad</button><b>${sq.length}/${max} in squad</b><button class="btn small primary" data-act="go" data-s="squad">Done</button></div>
   <div class="seg sm">${Object.entries(F).map(([k, n]) => `<button class="${flt === k ? 'on' : ''}" data-act="poolFilter" data-v="${k}">${n}</button>`).join('')}</div>
   <div class="sub" style="margin:6px 0">${comp(sq, f)}</div></div>
-  <div class="g2">${all.map(n => { const on = sq.includes(n); return `<div class="prow tap${on ? ' in' : ''}" data-act="poolToggle" data-n="${esc(n)}"><span class="ck">${on ? '✓' : ''}</span>${prowP(n, f)}</div>`; }).join('') || '<div class="sub">Nobody here.</div>'}</div></div>`;
+  <div class="plist">${all.map(n => { const on = sq.includes(n); return `<div class="prow tap${on ? ' in' : ''}" data-act="poolToggle" data-n="${esc(n)}"><span class="ck">${on ? '✓' : ''}</span>${prowP(n, f)}</div>`; }).join('') || '<div class="sub">Nobody here.</div>'}</div></div>`;
 }
 function qpitch() { if (!S.qpitch || S.qpitchFor !== S.setup.pitch) { S.qpitch = S.setup.pitch === 'random' ? pick(['balanced', 'balanced', 'flat', 'green', 'dusty']) : S.setup.pitch; S.qpitchFor = S.setup.pitch; } return S.qpitch; }
 /* ---- captaincy card, shared by quick matches and careers ---- */
@@ -4088,7 +4105,7 @@ SCREENS.natPool = () => {
   const F = { all: 'All', B: 'BAT', W: 'WK', A: 'AR', P: 'PACE', S: 'SPIN' };
   return `<div class="wrap"><div class="sticky"><div class="spread"><button class="back" data-act="go" data-s="natSquad">‹ Squad</button><b>${sq.length}/${SQUAD_SIZE[f]} in squad</b><button class="btn small primary" data-act="go" data-s="natSquad">Done</button></div>
    <div class="seg sm">${Object.entries(F).map(([k, n]) => `<button class="${flt === k ? 'on' : ''}" data-act="poolFilter" data-v="${k}">${n}</button>`).join('')}</div></div>
-   <div class="g2">${all.map(p => { const on = sq.includes(p.name); return `<div class="prow tap${on ? ' in' : ''}" data-act="natPoolT" data-n="${esc(p.name)}"><span class="ck">${on ? '✓' : ''}</span>${cPlayerRow(p, f)}</div>`; }).join('')}</div></div>`;
+   <div class="plist">${all.map(p => { const on = sq.includes(p.name); return `<div class="prow tap${on ? ' in' : ''}" data-act="natPoolT" data-n="${esc(p.name)}"><span class="ck">${on ? '✓' : ''}</span>${cPlayerRow(p, f)}</div>`; }).join('')}</div></div>`;
 };
 /* ---- XI + toss (shared by both careers) ---- */
 function cxPitch() { const x = S.cx; return x ? (x.mt ? x.mt.pitch : x.pitch || IPL[x.h].pitch) : null; }
@@ -4271,7 +4288,7 @@ SCREENS.retention = () => {
   const order = n => S.keep.indexOf(n);
   return `<div class="wrap">${dualBar()}<h2>Retentions for IPL ${C.year}</h2><div class="sub">${intro}</div>
    <div class="fx2"><div class="spread"><span>Salary cap</span><b>${cr(R.cap)}</b></div><div class="spread"><span>${R.kind === 'mega' ? 'Retention cost' : 'Kept salaries'}</span><b>${cr(cost)}</b></div><div class="spread"><span>Purse for the auction</span><b style="color:${purse < 5 ? '#ff9f9f' : '#7ee0b8'}">${cr(purse)}</b></div><div class="spread"><span>Squad</span><b>${S.keep.length}/25 · overseas ${os}/8</b></div></div>
-   <div class="g2">${T.squad.slice().sort((a, b) => b.price - a.price).map(s => { const on = S.keep.includes(s.name), i = order(s.name); return `<div class="prow tap${on ? ' in' : ''}" data-act="keepT" data-n="${esc(s.name)}"><span class="ck">${on ? '✓' : ''}</span>${cPlayerRow(CW(s.name), 'T20', `<span class="fg sal"><b>${R.kind === 'mega' ? (on ? cr(CAR.megaSlab(C, S.keep, s.name)) : '—') : cr(s.price)}</b><small>worth ~${cr(CAR.value(CW(s.name)))}</small></span>`, { os: true })}</div>`; }).join('')}
+   <div class="plist">${T.squad.slice().sort((a, b) => b.price - a.price).map(s => { const on = S.keep.includes(s.name), i = order(s.name); return `<div class="prow tap${on ? ' in' : ''}" data-act="keepT" data-n="${esc(s.name)}"><span class="ck">${on ? '✓' : ''}</span>${cPlayerRow(CW(s.name), 'T20', `<span class="fg sal"><b>${R.kind === 'mega' ? (on ? cr(CAR.megaSlab(C, S.keep, s.name)) : '—') : cr(s.price)}</b><small>worth ~${cr(CAR.value(CW(s.name)))}</small></span>`, { os: true })}</div>`; }).join('')}
    </div>
    <div class="ctabar"><span><b>${S.keep.length}</b> kept · ${cr(purse)}</span><button class="btn primary" data-act="keepDone" ${purse < 0 || os > 8 ? 'disabled' : ''}>Confirm → auction</button></div></div>`;
 };
