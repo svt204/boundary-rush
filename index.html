@@ -4543,7 +4543,7 @@ const CAR = (() => {
   }
   function slotsOK(C, k, p) { const sq = frSquad(C, k); if (sq.length >= 25) return false; if (isOverseas(p) && sq.filter(x => isOverseas(wp(C, x.name))).length >= 8) return false; return true; }
   function reserve(C, k, extra = 1) { const n = frSquad(C, k).length + extra; return Math.max(0, 18 - n) * .3; }
-  function pressure(C, k) { const T = C.teams[k], left = Math.max(1, 21 - T.squad.length); return clamp(T.purse / (left * 3.2), .55, 1.7); }
+  function pressure(C, k) { const T = C.teams[k], left = Math.max(1, 21 - T.squad.length); return clamp(T.purse / (left * 3.2), .75, 1.15); } // 0.8.23: was .55 to 1.7, so a full purse bid nearly double a player's worth early on and half of it late
   /* franchise bidding style (IPL_STYLE, from the real 2022 and 2025 mega auctions): role, overseas and age tilts stay within 0.7-1.3;
      a player the team has just released can go beyond that for the teams that really buy their own back */
   const STYLE_G = typeof process !== 'undefined' && process.env && process.env.STYLE_G ? +process.env.STYLE_G : .5;
@@ -4566,7 +4566,9 @@ const CAR = (() => {
     if (!slotsOK(C, k, p)) return 0;
     const nz = noNoise ? 1.05 : (T.noise[p.name] ?? (T.noise[p.name] = .8 + R() * .45));
     const cap = T.purse * (T.squad.length < 6 ? .24 : .4) * (styleOf(k).star || 1);
-    return Math.max(0, Math.min(p._v * need(C, k, p) * nz * pressure(C, k) * styleMul(C, k, p), T.purse - reserve(C, k), Math.max(cap, 2)));
+    // 0.8.23: whatever the mix of need, purse and taste, a side stops at about a third over what it thinks he is worth (a little more for cheap players, so squads still fill)
+    const want = Math.min(p._v * need(C, k, p) * nz * pressure(C, k) * styleMul(C, k, p), p._v * (p._v >= 6 ? 1.1 + (nz - .8) * .55 : 1.2 + (nz - .8) * .55) + (p._v < 2 ? .4 : 0));
+    return Math.max(0, Math.min(want, T.purse - reserve(C, k), Math.max(cap, 2)));
   }
   function openLot(C) {
     const A = C.au;
@@ -4860,7 +4862,12 @@ const CAR = (() => {
       const ranked = T.squad.map(s => ({ s, p: wp(C, s.name) })).filter(o => o.p && !o.p.retired).map(o => ({ ...o, v: value(o.p) }));
       if (mega) { // keep the best 3-6, priced on the retention slabs
         const rt = styleOf(k).ret || [4, 6]; // how many this franchise really kept before the 2022 and 2025 mega auctions
-        const top = ranked.sort((a, b) => b.v - a.v).filter(o => o.v >= 6).slice(0, rt[0] + Math.floor(R() * (rt[1] - rt[0] + 1)));
+        let top = ranked.sort((a, b) => b.v - a.v).filter(o => o.v >= 6).slice(0, rt[0] + Math.floor(R() * (rt[1] - rt[0] + 1)));
+        // 0.8.23: as in real mega auctions, some big names go back into the pool. Half the sides fail to agree terms with one of their top three (never a one-club man),
+        // and a later slot is used only on a player worth a fair part of what it costs.
+        if (top.length >= 3 && R() < .5) { const c = top.slice(0, 3).filter(o => !ENG.trOf(o.s.name).includes('O')), out = c.length ? pk(c.length > 1 ? c.slice(1).concat(c) : c) : null;
+          if (out) { top = top.filter(o => o !== out); (C.news = C.news || []).push(`${out.s.name} and ${T.name} could not agree terms: he goes into the auction`); } }
+        top = top.filter((o, i) => i < 2 || o.v >= RET_SLABS[i] * .45);
         T.squad = top.map((o, i) => ({ name: o.s.name, price: RET_SLABS[i] }));
       } else { // mini year: keep players worth their contract, release the rest
         const keep = ranked.sort((a, b) => (b.v - b.s.price) - (a.v - a.s.price)).filter(o => o.v >= o.s.price * .75).slice(0, 20);
