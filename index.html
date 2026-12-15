@@ -3498,7 +3498,7 @@ const CAR = (() => {
       p.form = s ? s[0] : 0; p.bform = s ? s[1] : 0; p.last = s ? s[2].map(String) : []; delete p.conf; delete p.dlast; }
   }
   function makeWorld(year) {
-    const W = { year, players: {}, gen: 0, rv: 13 };
+    const W = { year, players: {}, gen: 0, rv: 14 };
     for (const p of allPlayers()) {
       if (p.w || p.era !== 'M') continue;
       const age = BIRTH[p.name] ? year - BIRTH[p.name] : estAge(p);
@@ -4443,7 +4443,10 @@ const CAR = (() => {
     pool.forEach(p => { p._v = value(p); });
     // 0.8.21: a full pool. It was the best 260 (mega) or 230 by value, which left about 60 Indians for ten squads that need 170.
     const elig = pool.filter(p => p._v >= .3 || (p.age <= 23 && (p.c === 'IND' || (p.pot || 0) >= 74))).sort((a, b) => b._v - a._v);
-    const top = elig.filter(p => p.c === 'IND').slice(0, mega ? 420 : 300).concat(elig.filter(p => p.c !== 'IND').slice(0, mega ? 240 : 180)).sort((a, b) => b._v - a._v);
+    const osAll = elig.filter(p => p.c !== 'IND'), osTop = osAll.slice(0, mega ? 240 : 180);
+    // 0.8.22: overseas prospects (23 or under, potential 78+) always get a place: by value alone the established players crowded them out
+    const osYoung = osAll.filter(p => !osTop.includes(p) && p.age <= 23 && (p.pot || 0) >= 78).sort((a, b) => b.pot - a.pot).slice(0, 60);
+    const top = elig.filter(p => p.c === 'IND').slice(0, mega ? 420 : 300).concat(osTop, osYoung).sort((a, b) => b._v - a._v);
     const real = !mega && typeof IPL_AUCTION_REAL !== 'undefined' && IPL_AUCTION_REAL[C.year];
     if (real) return startRealAuction(C, real, own);
     // marquee by star power: T20 quality plus a proven T20 record (25+ T20I/IPL matches)
@@ -4882,7 +4885,7 @@ const CAR = (() => {
 
 
   /* save migration: bring existing careers up to the current roster (0.3.3 players and re-ratings) */
-  const RV = 13;
+  const RV = 14;
   const DELTA_V2 = { 'Travis Head': [2, 0], 'Cameron Green': [4, 4], 'Alex Carey': [4, 0], 'Josh Inglis': [2, 0], 'Scott Boland': [12, 3], 'Mitchell Marsh': [1, 2],
     'Tim David': [4, 0], 'Pat Cummins': [10, 0], 'Mitchell Starc': [12, 0], 'Josh Hazlewood': [6, 0], 'Nathan Lyon': [13, 0], 'Adam Zampa': [8, 0], 'Matthew Short': [2, 5],
     'Jake Fraser-McGurk': [2, 0], 'Sam Konstas': [1, 0], 'Beau Webster': [2, 2], 'Matt Renshaw': [2, 0], 'Jake Weatherald': [3, 0], 'Mitchell Owen': [3, 2],
@@ -4962,6 +4965,9 @@ const CAR = (() => {
       let back = 0; for (const p of Object.values(W.players)) if (p.retired && (p.age || 30) <= 28) { p.retired = false; back++; }
       const F = C.mode === 'fr' ? C : C._frRef;
       if (back && F) (F.news = F.news || []).push(`${back} young players who had been retired too early by an older version are back in the game`);
+    }
+    if (rv < 14) { // 0.8.21 and 0.8.22: an auction built from the old, short pool is rebuilt or topped up
+      const F = C.mode === 'fr' ? C : C._frRef;
       if (F && F.phase === 'auction' && F.au && !F.au.real) { try {
         const old = F.au, fresh0 = !(old.sold || []).length && !(old.unsold || []).length && old.si === 0 && old.li <= 1;
         const noise = {}; for (const k of FR_CODES) noise[k] = F.teams[k].noise;
