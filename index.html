@@ -3124,13 +3124,13 @@ const ENG = (() => {
     if (inn.overNo < F.death - (m.format === 'T20' ? 3 : 5)) return false; const left = F.overs * 6 - inn.balls; if (left <= 0) return false;
     const rrr = need * 6 / left, par = m.format === 'T20' ? 9.5 : 7.5; return rrr >= par * .5 && rrr <= par * 1.7;
   }
-  const pressOf = n => { const r = typeof PRESS_REAL !== 'undefined' && PRESS_REAL[n]; if (r) return r[0];
+  const pressOf = n => { if (typeof PRESS_EDIT !== 'undefined' && PRESS_EDIT[n]) return PRESS_EDIT[n]; const r = typeof PRESS_REAL !== 'undefined' && PRESS_REAL[n]; if (r) return r[0];
     let h = 7; for (let i = 0; i < n.length; i++) h = (h * 31 + n.charCodeAt(i)) % 1000003; h %= 100; // the game's own call for players with no long record: fixed by name, hidden until seen
     const k = h < 8 ? 'k' : h < 15 ? 'g' : h < 25 ? 'j' : 'o'; return k === 'j' && trOf(n).includes('v') ? 'o' : k; };
   const PRESS_ON = !(typeof process !== 'undefined' && process.env && process.env.NO_PRESS);
   function pressAdj(m, inn, p) { if (!PRESS_ON || (!m.big && !(inn && inn.target))) return 0; const k = pressOf(p.name); if (k === 'o') return 0; const t = isTight(m, inn);
     return k === 'k' ? (t ? 6 : 0) : k === 'g' ? (m.big ? 3.5 : 0) : Math.max(-7, (t ? -6 : 0) + (m.big ? -3 : 0)); }
-  const trOf = n => (typeof PTRAITS !== 'undefined' && PTRAITS[n]) || '';
+  const trOf = n => typeof TRAIT_EDIT !== 'undefined' && TRAIT_EDIT[n] != null ? TRAIT_EDIT[n] : (typeof PTRAITS !== 'undefined' && PTRAITS[n]) || '';
   const confSwing = (n, d) => { const t = trOf(n); return d < 0 && t.includes('v') ? d * .6 : t.includes('n') ? d * 1.3 : d; }; // seniors shrug off a bad ball; newcomers ride every one
   const natAgg = p => p.st === 'x' ? 4.2 : p.st === 'a' ? 1.9 : 3;
   function probs(m, inn, bp, wp, c, a, field) {
@@ -3356,7 +3356,7 @@ const ENG = (() => {
   function prepare(m) { for (let g = 0; g < 6; g++) { if (m.result) return null; const d = needDecision(m); if (!d) return null; if (isHuman(m, d.team)) return d; resolveAI(m); } return m.pending; }
   function setRng(f) { R = f; }
   return { dayLen, setTB: v => { E_TB = v; }, natAgg, CAL, PITCH, PHASE, LEAGUE, CHASE, FMT, AGG_NAME, FIELD_NAME, POS, PRESET, maxDeep, fieldMult, canChangeBowler, unsetBowler, newMatch, ball, simOver, simUntil, setBowler, setBatter, declare, takeNewBall, decideFollowOn,
-    eligible, prepare, pressOf, isTight, aiBowler, aiAgg, aiField, wicketWorth, setCapNoise: x => { CAP_NOISE = x; }, cur, teamTotal, ovStr, dismissal, bowlEff, isHuman, oversLeftInMatch, setRng, resolveAI, summary };
+    eligible, prepare, pressOf, isTight, trOf, aiBowler, aiAgg, aiField, wicketWorth, setCapNoise: x => { CAP_NOISE = x; }, cur, teamTotal, ovStr, dismissal, bowlEff, isHuman, oversLeftInMatch, setRng, resolveAI, summary };
 })();
 
 
@@ -3453,6 +3453,8 @@ const PHASE_TR = {"Shubman Gill":[["a","out 32 times in 1145 balls in the middle
 for (const n in PHASE_TR) { PTRAITS[n] = (PTRAITS[n] || '') + PHASE_TR[n].map(t => t[0]).join(''); if (PBIO[n]) PBIO[n][5] = (PBIO[n][5] || []).concat(PHASE_TR[n]); }
 // 0.8.10: how a player handles pressure, where his real record is long enough to say (stats/phase/build_press.py; tight chases and knockouts, IPL and T20Is). k clutch, g big-match, j feels it, o steady. Everyone else gets a hidden one from the game.
 const PRESS_REAL = {"Shubman Gill":["o",""],"Bhuvneshwar Kumar":["o",""],"Josh Hazlewood":["o",""],"Jos Buttler":["o",""],"Krunal Pandya":["o",""],"Rahul Tewatia":["o",""],"Rashid Khan":["o",""],"Kagiso Rabada":["o",""],"Venkatesh Iyer":["o",""],"Mohammed Siraj":["o",""],"Virat Kohli":["o",""],"Rajat Patidar":["g","strike rate 188 and average 88 from 188 balls in knockout matches, against 164 and 34 overall (IPL and T20Is, whole career)"],"Jasprit Bumrah":["o",""],"Hardik Pandya":["o",""],"Kane Williamson":["o",""],"Rohit Sharma":["o",""],"Mustafizur Rahman":["o",""],"Yuzvendra Chahal":["o",""],"Deepak Chahar":["o",""],"Avesh Khan":["o",""],"David Miller":["o",""],"Sandeep Sharma":["o",""],"Axar Patel":["o",""],"Shreyas Iyer":["o",""],"Sanju Samson":["o",""],"Ajinkya Rahane":["o",""],"Ravindra Jadeja":["o",""],"Shardul Thakur":["o",""],"Mohit Sharma":["o",""],"Pat Cummins":["o",""],"Manish Pandey":["o",""],"Andre Russell":["o",""],"Trent Boult":["o",""],"Sunil Narine":["o",""],"Arshdeep Singh":["k","economy 8.5 from 193 balls defending in tight finishes, against 9.8 in his other death overs (IPL and T20Is, whole career)"],"Marcus Stoinis":["o",""],"Shakib Al Hasan":["o",""],"Ishan Kishan":["o",""],"Mitchell Starc":["o",""],"Chris Jordan":["o",""],"Lockie Ferguson":["o",""],"Mohammad Rizwan":["o",""]};
+// 0.8.11: the user's own trait and pressure settings from the editor (filled by redit.js at startup)
+const PRESS_EDIT = {}, TRAIT_EDIT = {};
 
 /* Boundary Rush Manager — career logic (national team + IPL franchise). No DOM.
    Depends on: roster (allPlayers, fmtP, pickXI, autoSquad, CTRY, SQUAD_SIZE), ENG, cdata (BIRTH, NAMES, IPL, IPL_GROUPS). */
@@ -3657,10 +3659,10 @@ const CAR = (() => {
   const setOppLevel = n => { OPP_LV = n === 0 || n === 2 ? n : 1; };
   /* pressure traits: known from the start where the real record is long enough, otherwise found out by watching a player in tight finishes and big matches for your side */
   const PRESS_SEE = 60, PRESS_NEWS = { k: 'keeps delivering when the game is on the line: a clutch player', g: 'rises to the big occasion: a big-match player', j: 'has been below his best when the pressure is on', o: 'plays his normal game under pressure' };
-  const pressKnown = p => !!(p && ((typeof PRESS_REAL !== 'undefined' && PRESS_REAL[p.name]) || p.prv));
+  const pressKnown = p => !!(p && ((typeof PRESS_REAL !== 'undefined' && PRESS_REAL[p.name]) || (typeof PRESS_EDIT !== 'undefined' && PRESS_EDIT[p.name]) || p.prv));
   function pressSeen(C, m, mine) {
     const t = m.teams.find(t => t.code === mine); if (!t) return;
-    for (const q of t.xi) { const p = wp(C, q.name); if (!p || p.prv || (typeof PRESS_REAL !== 'undefined' && PRESS_REAL[p.name])) continue;
+    for (const q of t.xi) { const p = wp(C, q.name); if (!p || pressKnown(p)) continue;
       p.pb = (p.pb || 0) + ((m.pb && m.pb[q.name]) || 0) + (m.big ? 20 : 0);
       if (p.pb >= PRESS_SEE) { p.prv = 1; delete p.pb; (C.news = C.news || []).push(`${p.name} ${PRESS_NEWS[ENG.pressOf(p.name)]}`); } }
   }
@@ -4877,12 +4879,12 @@ function comp(names, f) { return compOf(names.map(pinfo)); }
 /* ------------------------------------------------------------------ batting style and strengths */
 const STYLE_NAME = { x: 'Aggressive', a: 'Anchor', n: 'Balanced' };
 const PH_CHIP = { P: 'Powerplay bowler', M: 'Middle-overs bowler', D: 'Death bowler', h: 'Powerplay hitter', a: 'Anchor', f: 'Finisher' };
-function phChips(p, codes) { const tr = (typeof PTRAITS !== 'undefined' && PTRAITS[p.name]) || ''; const o = [...tr].filter(k => codes.includes(k) && PH_CHIP[k]).map(k => `<span class="chip ph">${PH_CHIP[k]}</span>`); return o.length ? ` <span class="chips" style="display:inline-flex">${o.join('')}</span>` : ''; }
+function phChips(p, codes) { const tr = E.trOf(p.name); const o = [...tr].filter(k => codes.includes(k) && PH_CHIP[k]).map(k => `<span class="chip ph">${PH_CHIP[k]}</span>`); return o.length ? ` <span class="chips" style="display:inline-flex">${o.join('')}</span>` : ''; }
 function styleChips(p, pitch) {
   const out = []; const bat = p.role !== 'P' && p.role !== 'S';
   if (bat) out.push(`<span class="chip st-${p.st || 'n'}">${STYLE_NAME[p.st] || 'Balanced'}</span>`);
-  const tr = (typeof PTRAITS !== 'undefined' && PTRAITS[p.name]) || ''; for (const k of tr) if (PH_CHIP[k]) out.push(`<span class="chip ph">${PH_CHIP[k]}</span>`);
-  if (p.prv || (typeof PRESS_REAL !== 'undefined' && PRESS_REAL[p.name])) { const k = E.pressOf(p.name); if (k === 'k') out.push('<span class="chip g">Clutch</span>'); else if (k === 'g') out.push('<span class="chip g">Big-match player</span>'); else if (k === 'j') out.push('<span class="chip b">Feels the pressure</span>'); }
+  const tr = E.trOf(p.name); for (const k of tr) if (PH_CHIP[k]) out.push(`<span class="chip ph">${PH_CHIP[k]}</span>`);
+  if (p.prv || PRESS_EDIT[p.name] || (typeof PRESS_REAL !== 'undefined' && PRESS_REAL[p.name])) { const k = E.pressOf(p.name); if (k === 'k') out.push('<span class="chip g">Clutch</span>'); else if (k === 'g') out.push('<span class="chip g">Big-match player</span>'); else if (k === 'j') out.push('<span class="chip b">Feels the pressure</span>'); }
   const v = batVs(p.name, p.c);
   if (bat && v.vsS >= 2) out.push('<span class="chip g">Strong v spin</span>'); else if (bat && v.vsS <= -2) out.push('<span class="chip b">Weak v spin</span>');
   if (bat && v.vsP >= 2) out.push('<span class="chip g">Strong v pace</span>'); else if (bat && v.vsP <= -2) out.push('<span class="chip b">Weak v pace</span>');
@@ -5924,15 +5926,16 @@ const BIOF = { T: 'Tests', O: 'ODIs', I: 'T20Is', P: 'IPL', F: 'First-class', A:
 function ovName(p) { const t = CAR.ovTeamOf(p); if (!t || typeof OV_TEAMS === 'undefined') return ''; for (const c in OV_TEAMS) if (OV_TEAMS[c][t]) return OV_TEAMS[c][t][0]; return ''; }
 const PRESS_TXT = { k: ['Clutch', 'Lifts his game in a tight finish.'], g: ['Big-match player', 'Better in knockouts and finals.'], j: ['Feels the pressure', 'Below his best in tight finishes and big matches.'], o: ['Steady', 'Plays his normal game under pressure.'] };
 function pressCard(p) {
-  const real = typeof PRESS_REAL !== 'undefined' && PRESS_REAL[p.name], known = CAR.pressKnown(p), k = ENG.pressOf(p.name);
-  const body = known ? `<b>${PRESS_TXT[k][0]}</b><span>${PRESS_TXT[k][1]} ${real ? (real[1] ? esc(real[1][0].toUpperCase() + real[1].slice(1)) + '.' : 'From his real record in tight chases and knockouts.') : 'Seen in his matches for you.'}</span>`
+  const mine = PRESS_EDIT[p.name], real = !mine && typeof PRESS_REAL !== 'undefined' && PRESS_REAL[p.name], known = CAR.pressKnown(p), k = ENG.pressOf(p.name);
+  const body = known ? `<b>${PRESS_TXT[k][0]}</b><span>${PRESS_TXT[k][1]} ${mine ? 'Set by you in the player editor.' : real ? (real[1] ? esc(real[1][0].toUpperCase() + real[1].slice(1)) + '.' : 'From his real record in tight chases and knockouts.') : 'Seen in his matches for you.'}</span>`
     : `<b>Not yet known</b><span>He has not been tested enough for you: tight finishes and knockout matches will show it.</span>`;
   return `<div class="card bio"><div class="pl">Under pressure</div><div class="traits"><div>${body}</div></div></div>`;
 }
 function bioCard(p) {
   const b = typeof PBIO !== 'undefined' && PBIO[p.name], t = CAR.domTeamOf(p), state = t && typeof DOM_TEAMS !== 'undefined' && DOM_TEAMS[t] ? DOM_TEAMS[t][0] : '';
   if (!b) return p.gen ? `<div class="card bio"><div class="d">A player who came through after the game's start year: no real-world record.${state ? ' Plays for ' + esc(state) + '.' : ''}</div></div>` : '';
-  const [born, place, hand, style, stats, traits] = b, facts = [];
+  const [born, place, hand, style, stats, traits0] = b, facts = [];
+  const traits = TRAIT_EDIT[p.name] != null ? [...TRAIT_EDIT[p.name]].filter(k => TRAIT[k]).map(k => { const r = (traits0 || []).find(t => t[0] === k); return r || [k, 'set by you in the player editor']; }) : traits0;
   if (born) facts.push(`Born ${esc(born)}${place ? ' in ' + esc(place) : ''}.`);
   if (hand || style) facts.push(`${hand ? (hand === 'L' ? 'Left' : 'Right') + '-hand bat' : ''}${hand && style ? '; bowls ' : ''}${style ? esc(hand ? style.toLowerCase() : style) : ''}.`);
   if (state || ovName(p)) facts.push(`Plays for ${esc([state, ovName(p)].filter(Boolean).join(' and '))}.`);
@@ -6346,6 +6349,7 @@ function applyRatingEdits() {
   const ed = reditLoad();
   for (const [n, e] of Object.entries(ed)) {
     const p = PDB[n.toLowerCase()]; if (!p) continue;
+    if (e.pr) PRESS_EDIT[p.name] = e.pr; if (e.tr != null) TRAIT_EDIT[p.name] = e.tr;
     if (!p._orig) p._orig = { bat: p.bat, bowl: p.bowl, bt: p.bt, st: p.st, role: p.role };
     for (const k of RE_FIELDS) if (e[k] != null) p[k] = e[k];
   }
@@ -6378,6 +6382,8 @@ function reditHasCareer() { return !!(S.C || S.D || ['nat', 'fr', 'dual'].some(k
 
 const RE_ROLES = { B: 'Batter', W: 'Keeper', A: 'All-rounder', P: 'Pace', S: 'Spin' };
 const RE_STYLE = { x: 'Attacking', n: 'Balanced', a: 'Anchor' };
+const RE_PRESS = { '': 'Game decides', k: 'Clutch', g: 'Big-match player', j: 'Feels the pressure', o: 'Steady' };
+const RE_TRAITS = 'cvnesPMDhaf', reTrOrig = n => (typeof PTRAITS !== 'undefined' && PTRAITS[n]) || '', reTrNorm = s => [...RE_TRAITS].filter(k => s.includes(k)).join('');
 function reditList() {
   const ed = reditLoad(), q = (S.reQ || '').trim().toLowerCase(), c = S.reC || 'IND';
   let ps = allPlayers().filter(p => !p.w && p.era === 'M');
@@ -6395,14 +6401,15 @@ function reditScreen() {
   const cs = Object.keys(CTRY).filter(c => allPlayers().some(p => p.c === c && !p.w && p.era === 'M'));
   return `<div class="wrap"><button class="back" data-act="go" data-s="home">‹ Home</button>
   <h2>Player ratings</h2>
-  <div class="sub">Tap a player to change their batting, bowling, role or style. Changes apply to quick matches and new careers${reditHasCareer() ? ', and you can push them into your saved careers' : ''}.</div>
+  <div class="sub">Tap a player to change their batting, bowling, role, style, traits or how they handle pressure. Changes apply to quick matches and new careers${reditHasCareer() ? ', and you can push them into your saved careers' : ''}.</div>
   <label class="f" for="reQ">Search</label><input id="reQ" class="rein" type="search" placeholder="Any player, e.g. Padikkal" value="${esc(S.reQ || '')}" autocomplete="off">
   <label class="f" for="reC">Country</label><select id="reC" data-chg="reC">${cs.map(c => `<option value="${c}" ${(S.reC || 'IND') === c ? 'selected' : ''}>${esc(CTRY[c][0])}</option>`).join('')}<option value="EDITED" ${S.reC === 'EDITED' ? 'selected' : ''}>Edited players (${nEd})</option></select>
   <div id="relist">${reditList()}</div></div>`;
 }
 function reditPlayerScreen() {
   const n = S.reN, p = pinfo(n); if (!p) { S.screen = 'redit'; return reditScreen(); }
-  const ed = reditLoad()[n], o = p._orig || p, dr = S.reDraft || (S.reDraft = { bat: p.bat, bowl: p.bowl, bt: p.bt, st: p.st || 'n', role: p.role, car: true });
+  const ed = reditLoad()[n], o = p._orig || p, dr = S.reDraft || (S.reDraft = { bat: p.bat, bowl: p.bowl, bt: p.bt, st: p.st || 'n', role: p.role, car: true, pr: PRESS_EDIT[n] || '', tr: reTrNorm(E.trOf(n)) });
+  const prNote = dr.pr ? '' : (typeof PRESS_REAL !== 'undefined' && PRESS_REAL[n] ? `The game uses his real record: ${RE_PRESS[PRESS_REAL[n][0]]}.` : 'The game has its own hidden answer, which shows once he has been through enough pressure for your side.');
   const step = k => `<div class="restep"><div class="rehead"><span>${k === 'bat' ? 'Batting' : 'Bowling'}</span><b>${dr[k]}</b>${dr[k] !== o[k] ? `<small>was ${o[k]}</small>` : ''}</div>
     <input type="range" min="5" max="99" value="${dr[k]}" data-rng="${k}" aria-label="${k === 'bat' ? 'Batting' : 'Bowling'} rating">
     <div class="reb">${[-5, -1, 1, 5].map(v => `<button class="btn" data-act="reStep" data-k="${k}" data-v="${v}">${v > 0 ? '+' : '−'}${Math.abs(v)}</button>`).join('')}</div></div>`;
@@ -6413,6 +6420,8 @@ function reditPlayerScreen() {
   <label class="f">Role</label>${seg('role', RE_ROLES)}
   <label class="f">Bowling type</label>${seg('bt', { p: 'Pace', s: 'Spin' })}
   <label class="f">Batting style</label>${seg('st', RE_STYLE)}
+  <label class="f">Under pressure</label>${seg('pr', RE_PRESS)}<div class="sub renote">${prNote || 'Your setting is used everywhere and shows on his profile straight away.'}</div>
+  <label class="f">Traits</label><div class="seg wrap2">${[...RE_TRAITS].filter(k => TRAIT[k]).map(k => `<button class="${dr.tr.includes(k) ? 'on' : ''}" data-act="reTr" data-v="${k}">${TRAIT[k][0]}</button>`).join('')}</div><div class="sub renote">Tap to switch a trait on or off. Phase traits count in T20s and ODIs.</div>
   ${reditHasCareer() ? `<div class="toggle"><span>Also change this player in my saved careers</span><input type="checkbox" data-chg="reCar" ${dr.car ? 'checked' : ''}></div>` : ''}
   <button class="btn primary center" data-act="reSave">Save changes</button>
   ${ed ? `<button class="btn center ghost" data-act="reReset">Reset to original (${o.bat} bat, ${o.bowl} bowl)</button>` : ''}
@@ -6424,6 +6433,7 @@ Object.assign(ACT, {
   reBack: () => { S.reDraft = null; S.screen = 'redit'; render(); window.scrollTo(0, S.reY || 0); },
   reMore: () => { S.reMore = (S.reMore || 60) + 60; const y = window.scrollY; render(); window.scrollTo(0, y); },
   reStep: d => { const k = d.k; S.reDraft[k] = Math.max(5, Math.min(99, S.reDraft[k] + +d.v)); const y = window.scrollY; render(); window.scrollTo(0, y); },
+  reTr: d => { const t = S.reDraft.tr; S.reDraft.tr = t.includes(d.v) ? t.replace(d.v, '') : t + d.v; const y = window.scrollY; render(); window.scrollTo(0, y); },
   reSet: d => { S.reDraft[d.k] = d.v; const y = window.scrollY; render(); window.scrollTo(0, y); },
   reSave: () => {
     const n = S.reN, p = pinfo(n), dr = S.reDraft, ed = reditLoad();
@@ -6431,6 +6441,8 @@ Object.assign(ACT, {
     const o = p._orig, d = { db: dr.bat - p.bat, dw: dr.bowl - p.bowl };
     for (const k of ['bt', 'st', 'role']) if (dr[k] !== p[k]) d[k] = dr[k];
     const e = {}; for (const k of RE_FIELDS) if (dr[k] !== o[k]) e[k] = dr[k];
+    if (dr.pr) { e.pr = dr.pr; PRESS_EDIT[n] = dr.pr; } else delete PRESS_EDIT[n];
+    if (reTrNorm(dr.tr) !== reTrNorm(reTrOrig(n))) { e.tr = reTrNorm(dr.tr); TRAIT_EDIT[n] = e.tr; } else delete TRAIT_EDIT[n];
     if (Object.keys(e).length) ed[n] = e; else delete ed[n];
     reditStore(ed); Object.assign(p, { bat: dr.bat, bowl: dr.bowl, bt: dr.bt, st: dr.st, role: dr.role });
     TEAMS = realTeams();
@@ -6438,7 +6450,7 @@ Object.assign(ACT, {
     toast(t ? `Saved. Updated in ${t} saved career${t > 1 ? 's' : ''}` : 'Saved', 'm');
     S.reDraft = null; S.screen = 'redit'; render(); window.scrollTo(0, S.reY || 0);
   },
-  reReset: () => { const p = pinfo(S.reN), o = p._orig; if (!o) return; S.reDraft = { ...o, car: S.reDraft ? S.reDraft.car : true }; ACT.reSave(); },
+  reReset: () => { const p = pinfo(S.reN), o = p._orig || { bat: p.bat, bowl: p.bowl, bt: p.bt, st: p.st, role: p.role }; S.reDraft = { ...o, car: S.reDraft ? S.reDraft.car : true, pr: '', tr: reTrNorm(reTrOrig(S.reN)) }; ACT.reSave(); },
 });
 document.addEventListener('input', ev => {
   const el = ev.target;
