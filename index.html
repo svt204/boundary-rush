@@ -38,6 +38,7 @@ input[type=checkbox]{width:22px;height:22px;accent-color:#ffcf40}
 .seg button.on{background:#ffcf40;color:#0a0d12}
 .seg.sm button{padding:8px 3px;font-size:13px;min-width:44px}
 .prow.dis{opacity:.45}.row2{display:flex;gap:8px;margin-top:10px}.row2 .btn{flex:1}
+small.plus{color:#7fd18b;font-weight:600}
 .autoh{font-weight:500;color:#8b97a5;font-size:12px;margin-left:6px}
 .toggle{display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid #232d39;gap:10px}
 .toggle.sm{padding:8px 0 0;border:0;font-size:13px;color:#8d98a6}
@@ -3497,7 +3498,7 @@ const CAR = (() => {
       p.form = s ? s[0] : 0; p.bform = s ? s[1] : 0; p.last = s ? s[2].map(String) : []; delete p.conf; delete p.dlast; }
   }
   function makeWorld(year) {
-    const W = { year, players: {}, gen: 0, rv: 11 };
+    const W = { year, players: {}, gen: 0, rv: 12 };
     for (const p of allPlayers()) {
       if (p.w || p.era !== 'M') continue;
       const age = BIRTH[p.name] ? year - BIRTH[p.name] : estAge(p);
@@ -3601,7 +3602,8 @@ const CAR = (() => {
     const expR = { T20: 20, ODI: 30, TEST: 34 }[f], expW = { T20: 1.1, ODI: 1.4, TEST: 2.6 }[f];
     for (const [n, d] of Object.entries(per)) {
       const p = wp(C, n); if (!p) continue;
-      addStats(p.s, f, d); if (seasonStore) addStats(seasonStore[n] || (seasonStore[n] = {}), f, d);
+      addStats(p.s, f, d); if (C.mode === 'fr') addStats(p.s, 'IPL', d); // IPL figures are also kept on their own, so T20Is = T20 less IPL
+      if (seasonStore) addStats(seasonStore[n] || (seasonStore[n] = {}), f, d);
       const e1 = expR * Math.pow(clamp(p.bat, 10, 99) / 85, 2.2);
       if (d.inn) { p.form = clamp(p.form * .7 + clamp((d.r - e1) / Math.max(6, e1) * 2.2, -3, 5), -8, 8); p.last = [d.r + (d.no && d.inn === 1 ? '*' : ''), ...p.last].slice(0, 5); }
       if (d.wb >= 12) { const e2 = expW * Math.pow(clamp(p.bowl, 10, 99) / 85, 2); const econ = d.wr / d.wb * 6, par = { T20: 8.3, ODI: 5.5, TEST: 3.2 }[f];
@@ -4865,7 +4867,7 @@ const CAR = (() => {
 
 
   /* save migration: bring existing careers up to the current roster (0.3.3 players and re-ratings) */
-  const RV = 11;
+  const RV = 12;
   const DELTA_V2 = { 'Travis Head': [2, 0], 'Cameron Green': [4, 4], 'Alex Carey': [4, 0], 'Josh Inglis': [2, 0], 'Scott Boland': [12, 3], 'Mitchell Marsh': [1, 2],
     'Tim David': [4, 0], 'Pat Cummins': [10, 0], 'Mitchell Starc': [12, 0], 'Josh Hazlewood': [6, 0], 'Nathan Lyon': [13, 0], 'Adam Zampa': [8, 0], 'Matthew Short': [2, 5],
     'Jake Fraser-McGurk': [2, 0], 'Sam Konstas': [1, 0], 'Beau Webster': [2, 2], 'Matt Renshaw': [2, 0], 'Jake Weatherald': [3, 0], 'Mitchell Owen': [3, 2],
@@ -4935,6 +4937,11 @@ const CAR = (() => {
       if (Object.keys(ren).length) { fix(C); if (C._frRef) fix(C._frRef); }
       for (const F of [C, C._frRef]) if (F && F.teams) for (const k of Object.values(ren)) { let held = false; // one franchise only: a second copy is released and its price refunded
         for (const T of Object.values(F.teams)) { const x = T.squad && T.squad.find(y => y.name === k); if (!x) continue; if (held) { T.squad = T.squad.filter(y => y !== x); T.purse = Math.round((T.purse + (x.price || 0)) * 100) / 100; } else held = true; } }
+    }
+    if (rv < 12) { // 0.8.20: IPL figures split out of the T20 totals. A franchise-only save: every T20 so far was an IPL match. A combined save: only the current IPL season is known.
+      const F = C.mode === 'fr' ? C : C._frRef, solo = C.mode === 'fr' && !C._frRef;
+      if (F) for (const p of Object.values(W.players)) { if (!p.s || p.s.IPL) continue;
+        const src = solo ? p.s.T20 : F.ss && F.ss[p.name] && F.ss[p.name].T20; if (src) p.s.IPL = JSON.parse(JSON.stringify(src)); }
     }
     W.rv = RV; return added;
   }
@@ -6115,9 +6122,27 @@ function bioCard(p) {
   const tr = traits.length ? `<div class="traits">${traits.map(([k, ev]) => `<div><b>${TRAIT[k][0]}</b><span>${esc(ev[0].toUpperCase() + ev.slice(1))}. ${TRAIT[k][1]}</span></div>`).join('')}</div>` : '';
   return `<div class="card bio"><div class="d">${facts.join(' ')}</div>${table}${tr}${stats.length ? '<div class="sub stsrc">Real career figures; they do not change as the game goes on.</div>' : ''}</div>`;
 }
+/* career to date: the real figures the game started with (December 2026) plus everything played in this save */
+const CAREER_ROW = { TEST: ['T', 'Tests'], ODI: ['O', 'ODIs'], T20I: ['I', 'T20Is'], IPL: ['P', 'IPL'] };
+function pGameStats(p) { // p.s.T20 holds every T20; p.s.IPL the IPL part
+  const s = p.s || {}, z = { m: 0, inn: 0, no: 0, r: 0, b: 0, c100: 0, c50: 0, w: 0, wb: 0, wr: 0 }, t = s.T20 || z, i = s.IPL || z, d = {};
+  for (const k of Object.keys(z)) d[k] = Math.max(0, (t[k] || 0) - (i[k] || 0));
+  return { TEST: s.TEST, ODI: s.ODI, T20I: d, IPL: s.IPL };
+}
+function careerTable(p, gs) {
+  const real = (typeof PBIO !== 'undefined' && PBIO[p.name] && PBIO[p.name][4]) || [], rows = [];
+  for (const [f, [code, label]] of Object.entries(CAREER_ROW)) {
+    const r = real.find(x => x[0] === code), g = gs[f] && gs[f].m ? gs[f] : null; if (!r && !g) continue;
+    const rm = r ? r[1] : 0, rr = r ? r[2] : 0, ro = r && r[3] > 0 ? rr / r[3] : 0, rh = r ? r[4] : 0, rw = r ? r[5] : 0, rc = r && r[6] > 0 ? rw * r[6] : 0;
+    const m = rm + (g ? g.m : 0), runs = rr + (g ? g.r : 0), outs = ro + (g ? g.inn - g.no : 0), h = rh + (g ? g.c100 : 0), w = rw + (g ? g.w : 0), conc = rc + (g ? g.wr : 0);
+    rows.push(`<tr><td>${label}</td><td>${m}${g ? `<small class="plus"> +${g.m}</small>` : ''}</td><td>${Math.round(runs)}</td><td>${outs >= 1 ? (runs / outs).toFixed(1) : '-'}</td><td>${h}</td><td>${w}</td><td>${w && conc ? (conc / w).toFixed(1) : '-'}</td></tr>`);
+  }
+  if (!rows.length) return '';
+  return `<h3>Career to date</h3><table class="sc"><tr><th></th><th>M</th><th>Runs</th><th>Avg</th><th>100s</th><th>Wkts</th><th>Avg</th></tr>${rows.join('')}</table><div class="sub">${real.length ? 'His real record to December 2026 plus this save (the small number is matches added here).' : 'Everything he has played in this save.'}</div>`;
+}
 SCREENS.player = () => {
-  const p = CW(S.pname); const rows = ['TEST', 'ODI', 'T20'].map(f => { const s = p.s[f]; if (!s) return ''; const avg = s.inn - s.no ? (s.r / (s.inn - s.no)).toFixed(1) : '-', sr = s.b ? (s.r / s.b * 100).toFixed(0) : '-', bavg = s.w ? (s.wr / s.w).toFixed(1) : '-', eco = s.wb ? (s.wr / s.wb * 6).toFixed(2) : '-';
-    return `<tr><td>${fmtName(f)}</td><td>${s.m}</td><td>${s.r}</td><td>${avg}</td><td>${sr}</td><td>${s.c100}/${s.c50}</td><td>${s.w}</td><td>${bavg}</td><td>${eco}</td></tr>`; }).join('');
+  const p = CW(S.pname); const gs = pGameStats(p); const rows = ['TEST', 'ODI', 'T20I', 'IPL'].map(f => { const s = gs[f]; if (!s || !s.m) return ''; const avg = s.inn - s.no ? (s.r / (s.inn - s.no)).toFixed(1) : '-', sr = s.b ? (s.r / s.b * 100).toFixed(0) : '-', bavg = s.w ? (s.wr / s.w).toFixed(1) : '-', eco = s.wb ? (s.wr / s.wb * 6).toFixed(2) : '-';
+    return `<tr><td>${CAREER_ROW[f][1]}</td><td>${s.m}</td><td>${s.r}</td><td>${avg}</td><td>${sr}</td><td>${s.c100}/${s.c50}</td><td>${s.w}</td><td>${bavg}</td><td>${eco}</td></tr>`; }).join('');
   const conf = p.conf == null ? 50 + (p.form || 0) * 2 + (p.bform || 0) * 2 : p.conf;
   return `<div class="wrap"><button class="back" data-act="pBack">‹ Back</button><h2>${esc(p.name)}</h2>
    <div class="prow">${cPlayerRow(p, 'ODI', '', { noForm: true })}</div>
@@ -6127,7 +6152,8 @@ SCREENS.player = () => {
    ${p.dlast && p.dlast.length ? `<h3>Last 5 domestic (${esc(p.dkind || 'domestic')})</h3><div class="flast big">${p.dlast.map(s => `<span>${esc(s)}</span>`).join('')}</div>` : ''}
    <div class="sub">${esc(NAT[p.c] ? NAT[p.c].name : p.c)}${p.dom ? ' · domestic' : ''}${CAR.domTeamOf(p) && typeof DOM_TEAMS !== 'undefined' && DOM_TEAMS[CAR.domTeamOf(p)] ? ' · ' + esc(DOM_TEAMS[CAR.domTeamOf(p)][0]) : ''}${ovName(p) ? ' · ' + esc(ovName(p)) : ''} · style: ${{ x: 'aggressive', a: 'anchor', n: 'balanced' }[p.st] || 'balanced'} · potential ${p.age <= 26 ? Math.round(p.pot) : '—'}</div>
    ${p.last.length ? `<div class="sub">Last scores: ${p.last.join(', ')}</div>` : ''}
-   ${rows ? `<table class="sc"><tr><th></th><th>M</th><th>Runs</th><th>Avg</th><th>SR</th><th>100/50</th><th>Wkts</th><th>Avg</th><th>Econ</th></tr>${rows}</table>` : '<div class="sub">No matches in this career yet.</div>'}</div>`;
+   <h3>In this save</h3>${rows ? `<table class="sc"><tr><th></th><th>M</th><th>Runs</th><th>Avg</th><th>SR</th><th>100/50</th><th>Wkts</th><th>Avg</th><th>Econ</th></tr>${rows}</table>` : '<div class="sub">No matches in this save yet.</div>'}
+   ${careerTable(p, gs)}</div>`;
 };
 
 /* ================================================================ FRANCHISE */
