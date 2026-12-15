@@ -3689,7 +3689,8 @@ const CAR = (() => {
       if (pr.t === 'place') { if (inXI) { if (++pr.n >= 3) { delete C.prom[k]; C.news.push(`${n} has had the three matches you promised him`); } } else if (!p.inj) broke = 'you promised him a place and left him out'; }
       else if (pr.t === 'home') { if (inXI && !home && !big) broke = 'you picked him for an away series after promising home matches only'; }
       else if (pr.t === 'cup') { if (inXI && !big) broke = 'you picked him outside the World Cup'; }
-      else if (pr.t === 'managed' && inXI) { if (pr.y !== C.year) { pr.y = C.year; pr.n = 0; } if (++pr.n > RET_CAP[f]) broke = `you played him in more than the ${RET_CAP[f]} matches you agreed for the year`; }
+      else if (pr.t === 'managed' && inXI && !((x.fx.type === 'event' && !x.fx.minor) || x.fx.type === 'wtcf')) { // a World Cup or other major tournament is on top of the agreed matches
+        if (pr.y !== C.year) { pr.y = C.year; pr.n = 0; } if (++pr.n > RET_CAP[f]) broke = `you played him in more than the ${RET_CAP[f]} matches you agreed for the year`; }
       if (broke) { p.avail = (p.avail || '').replace(FMT_KEY[f], ''); C.never = C.never || {}; C.never[k] = 1; delete C.prom[k];
         if (C.squads && C.squads[f]) C.squads[f] = C.squads[f].filter(q => q !== n);
         changeJob(C, -4, `${n} retires from ${FMT_LONG[f]} again, for good: ${broke}`); }
@@ -5948,7 +5949,7 @@ SCREENS.natSquad = () => {
   const avail = CAR.nationPool(C, C.country, f).filter(p => !sq.includes(p.name) && (flt === 'all' || p.role === flt)).sort((a, b) => CAR.primary(CAR.effP(b, f)) - CAR.primary(CAR.effP(a, f)));
   const lim = S.poolMore || 25;
   return `<div class="wrap wide" data-dctx="nsq"><button class="back" data-act="sqDone">‹ Back</button><h2>${esc(NAT[C.country].name)} ${fmtName(f)} squad</h2>
-   <div class="sub"><b>${sq.length}/${SQUAD_SIZE[f]}</b> · ${comp2(sq)}<br><span class="hint">Drag the handle to move players between the squad and the pool, or use the buttons.</span></div>${(() => { const pr = Object.keys(C.prom || {}).filter(x => x.endsWith('|' + f)).map(x => { const n = x.split('|')[0], o = CAR.promOf(C, n, f); return `<b>${esc(n)}</b>: ${o.text.toLowerCase()}${o.t === 'place' ? ` (${o.n}/3 played)` : o.t === 'managed' ? ` (${o.y === C.year ? o.n : 0}/${o.cap} this year)` : ''}`; }); return pr.length ? `<div class="note">Promises you made: ${pr.join('; ')}</div>` : ''; })()}
+   <div class="sub"><b>${sq.length}/${SQUAD_SIZE[f]}</b> · ${comp2(sq)}<br><span class="hint">Drag the handle to move players between the squad and the pool, or use the buttons.</span></div>${(() => { const pr = Object.keys(C.prom || {}).filter(x => x.endsWith('|' + f)).map(x => { const n = x.split('|')[0], o = CAR.promOf(C, n, f); return `<b>${esc(n)}</b>: ${o.text.toLowerCase()}${o.t === 'place' ? ` (${o.n}/3 played)` : o.t === 'managed' ? ` (${o.y === C.year ? o.n : 0}/${o.cap} this year, tournaments not counted)` : ''}`; }); return pr.length ? `<div class="note">Promises you made: ${pr.join('; ')}</div>` : ''; })()}
    <div class="row"><button class="btn small primary" data-act="go" data-s="natPool">+ Pick from national pool</button><button class="btn small ghost" data-act="natAutoSq">Auto-pick squad</button></div>
    <div class="tw lists"><section class="tc pane" data-keep="L"><h3>Squad <span class="cnt">${sq.length}/${SQUAD_SIZE[f]}</span></h3>
    <div class="dz" data-dz="squad">${list.map(n => `<div class="prow" data-dn="${esc(n)}">${GRIP}${cPlayerRow(CW(n), f, `<button class="mv x" data-act="natSqRm" data-n="${esc(n)}" aria-label="Remove">✕</button>`)}</div>`).join('') || '<div class="dzempty">Drag players here</div>'}</div>
@@ -5962,7 +5963,7 @@ function askBtn(p, f) {
   const C = S.C; if (CAR.askedThisYear(C, p.name, f)) return `<button class="mv ask off" disabled>Said no</button>`;
   return `<button class="mv ask" data-act="natAskOpen" data-n="${esc(p.name)}" aria-label="Ask ${esc(p.name)} to come back to ${FMT_LONG[f]}">Ask back<small>why?</small></button>`;
 }
-const PITCH_NOTE = { plain: 'No promises.', managed: f => `He plays at most ${CAR.RET_CAP[f]} ${FMT_LONG[f]} matches a year for you.`, home: 'You pick him only for home series and tournaments.', place: 'He must be in your XI for his next three matches in this format.', cup: 'You pick him only for the tournament, and he steps away again afterwards.' };
+const PITCH_NOTE = { plain: 'No promises.', managed: f => `He plays at most ${CAR.RET_CAP[f]} ${FMT_LONG[f]} matches a year for you. World Cups and other major tournaments do not count towards that: he is available for the whole tournament.`, home: 'You pick him only for home series and tournaments.', place: 'He must be in your XI for his next three matches in this format.', cup: 'You pick him only for the tournament, and he steps away again afterwards.' };
 SCREENS.natAsk = () => {
   const C = S.C, f = S.sqf, p = CW(S.askN); if (!p) { S.screen = 'natSquad'; return SCREENS.natSquad(); }
   const why = CAR.retReason(C, p, f), odds = ch => ch >= .6 ? 'likely' : ch >= .35 ? '50-50' : ch > 0 ? 'unlikely' : 'no chance';
