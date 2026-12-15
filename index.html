@@ -3498,7 +3498,7 @@ const CAR = (() => {
       p.form = s ? s[0] : 0; p.bform = s ? s[1] : 0; p.last = s ? s[2].map(String) : []; delete p.conf; delete p.dlast; }
   }
   function makeWorld(year) {
-    const W = { year, players: {}, gen: 0, rv: 12 };
+    const W = { year, players: {}, gen: 0, rv: 13 };
     for (const p of allPlayers()) {
       if (p.w || p.era !== 'M') continue;
       const age = BIRTH[p.name] ? year - BIRTH[p.name] : estAge(p);
@@ -3535,6 +3535,13 @@ const CAR = (() => {
     if (typeof OV_TEAMS !== 'undefined' && OV_TEAMS[c]) p.ot = pk(Object.keys(OV_TEAMS[c]));
     C.world.players[p.name] = p; return p;
   }
+  function makeEmerging(C, c, star) {
+    const p = makeYoungster(C, c); delete p.yth; p.age = 19 + Math.floor(R() * 4);
+    const lift = (star ? 9 : 3) + Math.round(R() * 4), main = primary(p);
+    if (p.role === 'P' || p.role === 'S') p.bowl += lift; else if (p.role === 'A') { p.bat += lift; p.bowl += lift; } else p.bat += lift;
+    p.pot = clamp(Math.max(p.pot, main + lift + (star ? 10 : 4) + Math.round(R() * 8)), primary(p), 97); p.em = star ? 2 : 1;
+    return p;
+  }
   function makeDomestic(C, young) {
     const role = pk(['B', 'B', 'B', 'W', 'A', 'A', 'A', 'P', 'P', 'P', 'S', 'S']);
     const age = young ? 18 + Math.floor(R() * 4) : 20 + Math.floor(R() * 11);
@@ -3569,7 +3576,7 @@ const CAR = (() => {
       if (after - before >= 3) news.risers.push([p.name, before, after]); if (after - before <= -3) news.fallers.push([p.name, before, after]);
       const pr = after;
       const elite = pr >= 85 ? .6 : 1;
-      if ((p.age >= 36 && R() < (p.age - 35) * .2 * elite) || (p.age >= 40 && R() < .8) || (p.age >= 42) || (pr < 58 && p.age >= 29 && R() < .3) || (pr < 52 && R() < .5)) { p.retired = true; news.retired.push(p.name); }
+      if ((p.age >= 36 && R() < (p.age - 35) * .2 * elite) || (p.age >= 40 && R() < .8) || (p.age >= 42) || (pr < 58 && p.age >= 31 && R() < .25) || (pr < 50 && p.age >= 26 && !p.yth && R() < .3)) { p.retired = true; news.retired.push(p.name); } // 0.8.21: was 'under 52 at any age, half of them a year', written before the domestic and youth players existed
       else if (p.age >= 33 && !p.dom && p.avail && p.avail.length >= 2 && R() < (p.age - 32) * .05) {
         const drop = p.avail.includes('2') && (p.age >= 34 || R() < .6) ? '2' : p.avail.includes('T') ? 'T' : null;
         if (drop) { p.avail = p.avail.replace(drop, ''); news.fmtRet.push([p.name, drop === '2' ? 'T20' : 'TEST']); }
@@ -3578,6 +3585,9 @@ const CAR = (() => {
     for (const c of nations) {
       const n = c === 'IND' ? 7 : ['ZIM', 'IRE', 'NED'].includes(c) ? 3 : 4;
       for (let i = 0; i < n; i++) news.debut.push(makeYoungster(C, c).name);
+      // 0.8.21: players of 19 to 22 breaking through, ready for selection and the auction at once; a few are the real thing
+      const e = c === 'IND' ? 16 : ['AUS', 'ENG', 'SA', 'NZ', 'WI', 'SL', 'AFG', 'BAN', 'PAK'].includes(c) ? 2 : 0;
+      for (let i = 0; i < e; i++) news.debut.push(makeEmerging(C, c, c === 'IND' ? i < 3 : R() < .25).name);
     }
     W.year++;
     news.risers.sort((a, b) => (b[2] - b[1]) - (a[2] - a[1])); news.fallers.sort((a, b) => (a[2] - a[1]) - (b[2] - b[1]));
@@ -4431,7 +4441,9 @@ const CAR = (() => {
     const own = owned(C);
     const pool = Object.values(C.world.players).filter(p => !p.retired && !p.noIPL && p.c !== 'PAK' && aucOK(p) && !own.has(p.name));
     pool.forEach(p => { p._v = value(p); });
-    const top = pool.filter(p => p._v >= .4 || (p.age <= 22 && p.c === 'IND')).sort((a, b) => b._v - a._v).slice(0, mega ? 260 : 230);
+    // 0.8.21: a full pool. It was the best 260 (mega) or 230 by value, which left about 60 Indians for ten squads that need 170.
+    const elig = pool.filter(p => p._v >= .3 || (p.age <= 23 && (p.c === 'IND' || (p.pot || 0) >= 74))).sort((a, b) => b._v - a._v);
+    const top = elig.filter(p => p.c === 'IND').slice(0, mega ? 420 : 300).concat(elig.filter(p => p.c !== 'IND').slice(0, mega ? 240 : 180)).sort((a, b) => b._v - a._v);
     const real = !mega && typeof IPL_AUCTION_REAL !== 'undefined' && IPL_AUCTION_REAL[C.year];
     if (real) return startRealAuction(C, real, own);
     // marquee by star power: T20 quality plus a proven T20 record (25+ T20I/IPL matches)
@@ -4441,12 +4453,15 @@ const CAR = (() => {
       : [{ name: 'Marquee players', lots: marquee.map(p => p.name) }];
     const byRole = { B: 'Batters', W: 'Wicketkeepers', A: 'All-rounders', P: 'Fast bowlers', S: 'Spinners' };
     const capped = rest.filter(p => p._v >= 1.0), uncapped = rest.filter(p => p._v < 1.0);
-    for (let round = 0; round < 4; round++) for (const r of ['B', 'W', 'A', 'P', 'S']) {
+    for (let round = 0; round < 12; round++) for (const r of ['B', 'W', 'A', 'P', 'S']) {
       const ls = capped.filter(p => p.role === r).slice(round * 6, round * 6 + 6); if (ls.length) sets.push({ name: `${byRole[r]} ${round + 1}`, lots: ls.map(p => p.name) });
     }
     const leftover = capped.filter(p => !sets.some(s => s.lots.includes(p.name)));
     if (leftover.length) sets.push({ name: 'Capped players', lots: leftover.map(p => p.name) });
-    if (uncapped.length) sets.push({ name: 'Uncapped & emerging', lots: uncapped.map(p => p.name) });
+    const young = uncapped.filter(p => p.age <= 21), others = uncapped.filter(p => p.age > 21);
+    for (const [grp, label, size] of [[young, 'Emerging', 10], [others, 'Uncapped', 12]]) for (let round = 0; round < 40; round++) { let any = false;
+      for (const r of ['B', 'W', 'A', 'P', 'S']) { const ls = grp.filter(p => p.role === r).slice(round * size, round * size + size); if (ls.length) { any = true; sets.push({ name: `${label} ${byRole[r].toLowerCase()} ${round + 1}`, lots: ls.map(p => p.name) }); } }
+      if (!any) break; }
     C.au = { sets, si: 0, li: 0, lot: null, sold: [], unsold: [], mega, short: (C.au && C.au.keepShort) || {}, skipOS: true };
     for (const k of FR_CODES) C.teams[k].noise = {};
     C.phase = 'auction';
@@ -4867,7 +4882,7 @@ const CAR = (() => {
 
 
   /* save migration: bring existing careers up to the current roster (0.3.3 players and re-ratings) */
-  const RV = 12;
+  const RV = 13;
   const DELTA_V2 = { 'Travis Head': [2, 0], 'Cameron Green': [4, 4], 'Alex Carey': [4, 0], 'Josh Inglis': [2, 0], 'Scott Boland': [12, 3], 'Mitchell Marsh': [1, 2],
     'Tim David': [4, 0], 'Pat Cummins': [10, 0], 'Mitchell Starc': [12, 0], 'Josh Hazlewood': [6, 0], 'Nathan Lyon': [13, 0], 'Adam Zampa': [8, 0], 'Matthew Short': [2, 5],
     'Jake Fraser-McGurk': [2, 0], 'Sam Konstas': [1, 0], 'Beau Webster': [2, 2], 'Matt Renshaw': [2, 0], 'Jake Weatherald': [3, 0], 'Mitchell Owen': [3, 2],
@@ -4942,6 +4957,20 @@ const CAR = (() => {
       const F = C.mode === 'fr' ? C : C._frRef, solo = C.mode === 'fr' && !C._frRef;
       if (F) for (const p of Object.values(W.players)) { if (!p.s || p.s.IPL) continue;
         const src = solo ? p.s.T20 : F.ss && F.ss[p.name] && F.ss[p.name].T20; if (src) p.s.IPL = JSON.parse(JSON.stringify(src)); }
+    }
+    if (rv < 13) { // 0.8.21: undo the retirements of young players caused by the old rule, and rebuild an auction that has not been started
+      let back = 0; for (const p of Object.values(W.players)) if (p.retired && (p.age || 30) <= 28) { p.retired = false; back++; }
+      const F = C.mode === 'fr' ? C : C._frRef;
+      if (back && F) (F.news = F.news || []).push(`${back} young players who had been retired too early by an older version are back in the game`);
+      if (F && F.phase === 'auction' && F.au && !F.au.real) { try {
+        const old = F.au, fresh0 = !(old.sold || []).length && !(old.unsold || []).length && old.si === 0 && old.li <= 1;
+        const noise = {}; for (const k of FR_CODES) noise[k] = F.teams[k].noise;
+        startAuction(F, old.mega);
+        if (!fresh0) { // bidding has begun: keep the auction as it stands and add the players it was missing as extra sets at the end
+          const have = new Set(old.sets.flatMap(x => x.lots).concat((old.sold || []).map(x => x.name || x), old.unsold || [])), extra = F.au.sets.map(x => ({ name: 'More ' + x.name[0].toLowerCase() + x.name.slice(1), lots: x.lots.filter(n => !have.has(n)) })).filter(x => x.lots.length);
+          F.au = old; old.sets = old.sets.concat(extra); for (const k of FR_CODES) F.teams[k].noise = noise[k];
+        }
+      } catch (e) {} }
     }
     W.rv = RV; return added;
   }
