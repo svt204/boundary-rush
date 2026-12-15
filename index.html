@@ -37,6 +37,7 @@ input[type=checkbox]{width:22px;height:22px;accent-color:#ffcf40}
 .seg button{flex:1;min-width:60px;padding:10px 4px;border:0;border-radius:8px;background:transparent;color:#c9d1da;font-size:14px;font-weight:650;font-family:inherit}
 .seg button.on{background:#ffcf40;color:#0a0d12}
 .seg.sm button{padding:8px 3px;font-size:13px;min-width:44px}
+.prow.dis{opacity:.45}.row2{display:flex;gap:8px;margin-top:10px}.row2 .btn{flex:1}
 .autoh{font-weight:500;color:#8b97a5;font-size:12px;margin-left:6px}
 .toggle{display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid #232d39;gap:10px}
 .toggle.sm{padding:8px 0 0;border:0;font-size:13px;color:#8d98a6}
@@ -3618,26 +3619,62 @@ const CAR = (() => {
   }
   function nationPool(C, c, f, opts = {}) { return Object.values(C.world.players).filter(p => p.c === c && !p.retired && !p.dom && natOK(p)); }
   /* a player retired from a format can be asked to come back; the answer depends on age, form, how much the board backs you and the format */
-  function returnChance(C, p, f) {
-    const age = p.age || 30; let ch = .55;
-    ch += age <= 31 ? .2 : age <= 34 ? .05 : age <= 36 ? -.15 : -.3;
-    ch += (p.form || 0) > 2 ? .1 : (p.form || 0) < -2 ? -.1 : 0;
-    ch += (C.job || 50) >= 70 ? .1 : (C.job || 50) < 40 ? -.15 : 0;
-    if (f === 'TEST') ch -= .1;
-    return clamp(ch, .05, .9);
+  /* ---- COMEBACKS (0.8.12): every retired player has a reason, and the right offer can change his mind ---- */
+  const RET_WHY = { body: 'His body: he stopped because the workload was too much.', family: 'Time at home: he wanted a break from touring.', snub: 'He felt pushed out by the selectors.', league: 'He chose franchise cricket over the international calendar.', done: 'He has nothing left to prove and is finished with this format.' };
+  const RET_PITCH = { plain: 'Just ask him', managed: 'A managed workload', home: 'Home series only', place: 'A guaranteed place for three matches', cup: 'Only for the World Cup' };
+  const RET_ODDS = { body: { plain: .15, managed: .65, home: .3, place: .2, cup: .45 }, family: { plain: .2, managed: .4, home: .7, place: .2, cup: .45 },
+    snub: { plain: .15, managed: .15, home: .15, place: .75, cup: .3 }, league: { plain: .1, managed: .3, home: .15, place: .15, cup: .7 } };
+  const RET_CAP = { TEST: 6, ODI: 10, T20: 10 }; // matches a year under a managed workload
+  const retHash = s => { let h = 5; for (let i = 0; i < s.length; i++) h = (h * 37 + s.charCodeAt(i)) % 1000003; return h % 100; };
+  function retReason(C, p, f) {
+    const age = p.age || 30, h = retHash(p.name + '|' + f);
+    if (age >= 40 || h < 8) return 'done';
+    if ((p.role === 'P' && age >= 31) || age >= 35) return 'body';
+    return f !== 'T20' && h < 45 ? 'league' : h < 72 ? 'family' : 'snub';
   }
-  function askedThisYear(C, n, f) { return !!(C.asked && C.asked[n + '|' + f] === C.year); }
-  function askReturn(C, n, f) {
+  function retCupOn(C, f) { return !!(C.sched || []).find(s => s.type === 'event' && !s.minor && s.f === f && s.stage !== 'done'); }
+  function retPitches(C, p, f) { return Object.keys(RET_PITCH).filter(k => k !== 'cup' || retCupOn(C, f)); }
+  function returnChance(C, p, f, pitch) {
+    const why = retReason(C, p, f); if (why === 'done' || (C.never && C.never[p.name + '|' + f])) return 0;
+    const age = p.age || 30; let ch = RET_ODDS[why][pitch || 'plain'];
+    ch += age <= 31 ? .1 : age >= 36 ? -.1 : 0;
+    ch += (p.form || 0) > 2 ? .05 : 0;
+    ch += (C.job || 50) >= 70 ? .08 : (C.job || 50) < 40 ? -.12 : 0;
+    if (f === 'TEST') ch -= .05;
+    return clamp(ch, .03, .9);
+  }
+  function askedThisYear(C, n, f) { return !!((C.never && C.never[n + '|' + f]) || (C.asked && C.asked[n + '|' + f] === C.year)); }
+  function askReturn(C, n, f, pitch) {
     const p = wp(C, n); if (!p || !retiredFrom(p, f)) return { ok: true, already: true };
-    C.asked = C.asked || {}; const k = n + '|' + f;
-    if (C.asked[k] === C.year) return { ok: false, again: true };
-    C.asked[k] = C.year;
-    const ok = R() < returnChance(C, p, f);
-    C.news = C.news || [];
-    if (ok) { p.avail = (p.avail || '') + FMT_KEY[f]; C.news.push(`${n} comes out of ${FMT_LONG[f]} retirement after a call from the selectors`); }
-    else C.news.push(`${n} turns down a ${FMT_LONG[f]} comeback`);
-    return { ok };
+    C.asked = C.asked || {}; const k = n + '|' + f; pitch = pitch || 'plain';
+    if (askedThisYear(C, n, f)) return { ok: false, again: true };
+    C.asked[k] = C.year; C.news = C.news || [];
+    const why = retReason(C, p, f), ok = R() < returnChance(C, p, f, pitch);
+    if (ok) { p.avail = (p.avail || '') + FMT_KEY[f]; if (pitch !== 'plain') { C.prom = C.prom || {}; C.prom[k] = { t: pitch, y: C.year, n: 0 }; }
+      C.news.push(`${n} comes out of ${FMT_LONG[f]} retirement${pitch === 'plain' ? ' after a call from the selectors' : ': you offered ' + RET_PITCH[pitch].toLowerCase()}`); }
+    else if (why === 'done') { C.never = C.never || {}; C.never[k] = 1; C.news.push(`${n} will not come back to ${FMT_LONG[f]}: he says he is finished with the format`); }
+    else C.news.push(`${n} turns down a ${FMT_LONG[f]} comeback. ${RET_WHY[why]}`);
+    return { ok, why, final: why === 'done' };
   }
+  /* promises made to bring a player back are checked after each of your matches in that format */
+  function promCheck(C, x, m) {
+    if (!C.prom) return; const f = x.mt.f, t = m.teams.find(t => t.code === C.country); if (!t) return;
+    const home = x.fx.type === 'series' && x.mt.h === C.country, big = x.fx.type !== 'series';
+    for (const k of Object.keys(C.prom)) { const [n, pf] = k.split('|'); if (pf !== f) continue; const pr = C.prom[k], p = wp(C, n);
+      if (!p || p.retired || p.c !== C.country || retiredFrom(p, f)) { delete C.prom[k]; continue; }
+      const inXI = t.xi.some(q => q.name === n); let broke = '';
+      if (pr.t === 'place') { if (inXI) { if (++pr.n >= 3) { delete C.prom[k]; C.news.push(`${n} has had the three matches you promised him`); } } else if (!p.inj) broke = 'you promised him a place and left him out'; }
+      else if (pr.t === 'home') { if (inXI && !home && !big) broke = 'you picked him for an away series after promising home matches only'; }
+      else if (pr.t === 'cup') { if (inXI && !big) broke = 'you picked him outside the World Cup'; }
+      else if (pr.t === 'managed' && inXI) { if (pr.y !== C.year) { pr.y = C.year; pr.n = 0; } if (++pr.n > RET_CAP[f]) broke = `you played him in more than the ${RET_CAP[f]} matches you agreed for the year`; }
+      if (broke) { p.avail = (p.avail || '').replace(FMT_KEY[f], ''); C.never = C.never || {}; C.never[k] = 1; delete C.prom[k];
+        if (C.squads && C.squads[f]) C.squads[f] = C.squads[f].filter(q => q !== n);
+        changeJob(C, -4, `${n} retires from ${FMT_LONG[f]} again, for good: ${broke}`); }
+    }
+  }
+  function promYearEnd(C) { if (!C.prom) return; for (const k of Object.keys(C.prom)) { const [n, f] = k.split('|'), pr = C.prom[k], p = wp(C, n);
+    if (pr.t === 'cup' && p) { p.avail = (p.avail || '').replace(FMT_KEY[f], ''); delete C.prom[k]; C.news.push(`${n} steps away from ${FMT_LONG[f]} again, as agreed`); } else if (pr.t === 'managed') { pr.n = 0; pr.y = C.year + 1; } } }
+  function promOf(C, n, f) { const pr = C.prom && C.prom[n + '|' + f]; return pr ? { ...pr, text: RET_PITCH[pr.t], cap: RET_CAP[f] } : null; }
   function autoSquadC(C, c, f) { return autoSquad(nationPool(C, c, f).filter(p => !p.inj).map(p => ({ ...p, bat: p.bat + p.form * .8, bowl: p.bowl + p.bform * .8 })), f); }
   function teamStrength(C, names, f) { const xi = names.slice(0, 11).map(n => effP(wp(C, n), f)); const bats = xi.map(p => p.bat).sort((a, b) => b - a).slice(0, 7), bowls = xi.map(p => p.bowl).sort((a, b) => b - a).slice(0, 5); return (bats.reduce((s, x) => s + x, 0) / 7 + bowls.reduce((s, x) => s + x, 0) / 5) / 2; }
 
@@ -4191,7 +4228,7 @@ const CAR = (() => {
     E[h] += K * (sc - ex); E[a] -= K * (sc - ex);
   }
   function recordResult(C, x, m) {
-    const { fx, mt } = x; pressSeen(C, m, C.country);
+    const { fx, mt } = x; pressSeen(C, m, C.country); promCheck(C, x, m);
     mt.res = summarize(m); mt.xis = m.teams.flatMap(t => t.xi.map(q => q.name));
     const per = applyStats(C, m, C.ss);
     for (const t of m.teams) healTeam(C, Object.values(C.world.players).filter(p => p.c === t.code && p.inj > 0 && !t.xi.some(q => q.name === p.name)).map(p => p.name));
@@ -4300,6 +4337,7 @@ const CAR = (() => {
 
   /* ---- season end ---- */
   function seasonEnd(C) {
+    promYearEnd(C);
     C.morale = Math.round(morale(C) + (60 - morale(C)) * .3);
     const c = C.country, ev = C.sched.find(fx => fx.type === 'event' && !fx.minor);
     for (const o of C.objectives) {
@@ -4684,6 +4722,82 @@ const CAR = (() => {
     }
   }
   function wpAll(C, sq) { return sq.map(s => wp(C, s.name)).filter(Boolean); }
+
+  /* ---- IPL TRADES (0.8.12) ----
+     Real rules followed: a window before the auction, player-for-player swaps or one-way deals in which the player moves on his current contract,
+     the player must consent, no trading of a side's franchise players. Simplified: one window (at retentions), no separate transfer fee. Not open before a mega auction. */
+  const TRADE_MAX = 3;
+  const trSq = (C, k) => C.teams[k].squad, trPrice = (C, k, n) => { const x = trSq(C, k).find(y => y.name === n); return x ? x.price : 0; };
+  function tradeOpen(C) { return C.mode === 'fr' && C.phase === 'retention' && !C.sacked && retentionRules(C).kind !== 'mega'; }
+  function tradeState(C) { if (!C.tr || C.tr.year !== C.year) { C.tr = { year: C.year, done: 0, offers: [], log: [] }; if (tradeOpen(C)) C.tr.offers = tradeOffersGen(C); } return C.tr; }
+  function trUntouch(C, k) { const sq = trSq(C, k); // franchise players: the three most valuable, the three best right now and the two best paid
+    const top = (f, n) => sq.map(x => x.name).sort((a, b) => f(wp(C, b)) - f(wp(C, a))).slice(0, n);
+    return [...new Set(top(value, 3).concat(top(t20r, 3), sq.slice().sort((a, b) => b.price - a.price).slice(0, 2).map(x => x.name)))]; }
+  function trNeed(C, k, role, out, inn) { // how much side k wants one more player of this role, given who is leaving and arriving
+    const n = trSq(C, k).filter(x => !out.includes(x.name) && wp(C, x.name).role === role).length + inn.filter(m => wp(C, m).role === role).length;
+    return n < ROLE_TGT[role] * .6 ? 1.25 : n > ROLE_TGT[role] * 1.3 ? .85 : 1; }
+  const trNet = (C, p, price, need) => value(p) * need - .55 * price; // a player's worth to a side, less the purse his contract ties up
+  function trGain(C, k, inNames, inFrom, outNames) { // what side k gains by taking inNames (from side inFrom) and giving outNames
+    let g = 0; for (const n of inNames) { const p = wp(C, n); g += trNet(C, p, trPrice(C, inFrom, n), trNeed(C, k, p.role, outNames, inNames.filter(m => m !== n))); }
+    for (const n of outNames) { const p = wp(C, n); g -= trNet(C, p, trPrice(C, k, n), trNeed(C, k, p.role, outNames.filter(m => m !== n), inNames)); }
+    return g; }
+  const trMargin = (C, names) => Math.max(.25, .08 * names.reduce((t, n) => t + value(wp(C, n)), 0));
+  const trHash = s => { let h = 11; for (let i = 0; i < s.length; i++) h = (h * 33 + s.charCodeAt(i)) % 1000003; return h % 100; };
+  function trFits(C, k, out, inn, inFrom) { // squad size, overseas places and money for side k after the deal
+    const rules = retentionRules(C), keep = trSq(C, k).filter(x => !out.includes(x.name));
+    if (keep.length + inn.length > 25) return 'no room in the squad (25)';
+    if (keep.filter(x => isOverseas(wp(C, x.name))).length + inn.filter(n => isOverseas(wp(C, n))).length > 8) return 'no overseas place free (8)';
+    const add = inn.reduce((t, n) => t + trPrice(C, inFrom, n), 0), sub = out.reduce((t, n) => t + trPrice(C, k, n), 0);
+    if (k !== C.team && (rules.kind === 'initial' ? C.teams[k].purse - add + sub < 0 : keep.reduce((t, x) => t + x.price, 0) + add > rules.cap)) return 'the salaries do not fit under the cap'; // your own side is checked at retentions, where you can release players to pay for it
+    return ''; }
+  /* give: your players going to side k; get: side k's players coming to you */
+  function tradeEval(C, k, give, get) {
+    const st = tradeState(C), me = C.team, T = C.teams[k];
+    if (!tradeOpen(C)) return { ok: false, why: 'The trading window is closed.' };
+    if (st.done >= TRADE_MAX) return { ok: false, why: `You have made ${TRADE_MAX} trades in this window, which is the limit.` };
+    if (!get.length && !give.length) return { ok: false, why: 'Pick at least one player.' };
+    const unt = trUntouch(C, k), u = get.find(n => unt.includes(n)); if (u) return { ok: false, why: `${T.name} will not trade ${u}: he is one of their franchise players.` };
+    let f = trFits(C, me, give, get, k); if (f) return { ok: false, why: `Your side: ${f}.` };
+    f = trFits(C, k, get, give, me); if (f) return { ok: false, why: `${T.name}: ${f}.` };
+    const gain = trGain(C, k, give, me, get), need = trMargin(C, get);
+    if (gain < need) return { ok: false, why: get.length ? `${T.name} say no: they value what they would give up more than what they would get${give.length ? '' : ' (purse room alone is not enough for this player)'}.` : `${T.name} do not want ${give.length > 1 ? 'those players' : give[0]} on ${give.length > 1 ? 'those contracts' : 'that contract'}.`, gain, need };
+    const no = get.find(n => trHash(n + '|' + C.year + '|' + me) < 12); if (no) return { ok: false, why: `${no} has refused the move: a player has to consent to a trade, and he wants to stay with ${T.name}.` };
+    return { ok: true, why: `${T.name} agree.`, gain, need };
+  }
+  function trMove(C, from, to, names) { const init = retentionRules(C).kind === 'initial';
+    for (const n of names) { const A = C.teams[from], B = C.teams[to], x = A.squad.find(y => y.name === n); if (!x) continue; A.squad = A.squad.filter(y => y !== x); B.squad.push(x);
+      if (init) { A.purse = r2(A.purse + x.price); B.purse = r2(B.purse - x.price); } } }
+  function trText(C, a, aOut, b, bOut) { const l = (k, ns) => ns.length ? `${ns.join(' and ')} (${C.teams[k].name})` : ''; return bOut.length && aOut.length ? `${l(a, aOut)} for ${l(b, bOut)}` : `${l(a, aOut) || l(b, bOut)} to ${C.teams[aOut.length ? b : a].name}`; }
+  function tradeDo(C, k, give, get) {
+    const r = tradeEval(C, k, give, get); if (!r.ok) return r; const st = tradeState(C), txt = trText(C, C.team, give, k, get);
+    trMove(C, C.team, k, give); trMove(C, k, C.team, get); st.done++; st.log.push(txt); (C.news = C.news || []).push('Trade: ' + txt);
+    const gone = give.concat(get); st.offers = st.offers.filter(o => !o.give.concat(o.get).some(n => gone.includes(n)));
+    return r;
+  }
+  function tradeOffersGen(C) { // up to two sides ask for one of your players, offering one back
+    const me = C.team, mine = trSq(C, me).map(x => x.name), keepers = trUntouch(C, me), out = [];
+    for (const k of shuffle(FR_CODES.filter(c => c !== me))) {
+      if (out.length >= 2) break; const unt = trUntouch(C, k); let best = null;
+      for (const u of mine) { if (keepers.includes(u) || out.some(o => o.give[0] === u)) continue; const pu = wp(C, u); if (trNeed(C, k, pu.role, [], []) < 1.2 || value(pu) < 1) continue;
+        for (const x of trSq(C, k)) { const a = x.name; if (unt.includes(a)) continue; const pa = wp(C, a); if (value(pa) < value(pu) * .8) continue;
+          if (trFits(C, me, [u], [a], k) || trFits(C, k, [a], [u], me) || trHash(a + '|' + C.year + '|' + me) < 12) continue;
+          const g = trGain(C, k, [u], me, [a]); if (g < trMargin(C, [a])) continue; if (!best || value(pa) > best.v) best = { v: value(pa), o: { k, give: [u], get: [a] } }; } }
+      if (best) out.push(best.o);
+    }
+    return out;
+  }
+  function tradeOfferDrop(C, i) { tradeState(C).offers.splice(i, 1); }
+  function aiTrades(C) { // a few swaps between the other sides, where each fills a gap the other has
+    if (retentionRules(C).kind === 'mega') return; const st = tradeState(C), want = pk([0, 1, 1, 2, 2, 3]), teams = FR_CODES.filter(c => c !== C.team); let made = 0;
+    for (let tries = 0; tries < 60 && made < want; tries++) { const [A, B] = shuffle(teams); const ua = trUntouch(C, A), ub = trUntouch(C, B); let best = null;
+      for (const xa of trSq(C, A)) { if (ua.includes(xa.name) || value(wp(C, xa.name)) < 1.5) continue;
+        for (const xb of trSq(C, B)) { if (ub.includes(xb.name) || value(wp(C, xb.name)) < 1.5) continue; const a = xa.name, b = xb.name;
+          if (trFits(C, A, [a], [b], B) || trFits(C, B, [b], [a], A)) continue;
+          const ga = trGain(C, A, [b], B, [a]), gb = trGain(C, B, [a], A, [b]); if (ga < trMargin(C, [a]) || gb < trMargin(C, [b])) continue;
+          if (!best || ga + gb > best.s) best = { s: ga + gb, a, b }; } }
+      if (best) { const txt = trText(C, A, [best.a], B, [best.b]); trMove(C, A, B, [best.a]); trMove(C, B, A, [best.b]); st.log.push(txt); (C.news = C.news || []).push('Trade: ' + txt); made++; }
+    }
+  }
   function retentionRules(C) { return C.initRet ? { kind: 'initial', max: 25, cap: capFor(C.year) } : megaYear(C.year) ? { kind: 'mega', max: 6, cap: capFor(C.year) } : { kind: 'mini', max: 25, cap: capFor(C.year) }; }
   function retCost(C, names) {
     const rules = retentionRules(C), T = C.teams[C.team];
@@ -4709,6 +4823,7 @@ const CAR = (() => {
     }
   }
   function applyRetention(C, keepNames) {
+    if (!C.sacked) aiTrades(C);
     const rules = retentionRules(C), T = C.teams[C.team], released = T.squad.filter(s => !keepNames.includes(s.name));
     C.released = released.map(s => s.name);
     if (rules.kind === 'mega') { const order = keepNames.slice(0, 6).sort((a, b) => value(wp(C, b)) - value(wp(C, a))); T.squad = order.map((n, i) => ({ name: n, price: RET_SLABS[i] })); }
@@ -4804,8 +4919,8 @@ const CAR = (() => {
   function megaSlab(C, names, n) { const o = names.slice().sort((a, b) => value(wp(C, b)) - value(wp(C, a))); const i = o.indexOf(n); return i >= 0 ? RET_SLABS[i] : null; }
   /* Under-19 players of one country, best prospects first */
   function youthList(C, c) { return Object.values(C.world.players).filter(p => p.yth && p.c === c && !p.retired).sort((a, b) => b.pot - a.pot || primary(b) - primary(a)); }
-  return { pressKnown, OV_COMPS, ovState: C => ovEnsure(C), ovLeaders, ovTeamOf, ovSeasonName, youthList, YOUTH_NAT, YOUTH_IPL, DOMC, domTeamOf, domState: C => domEnsure(C), domLeaders, domGroupTable, domSeasonName, setOppLevel, oppLevel: () => OPP_LV, styleOf, styleMul, exTeam, retPurse, megaSlab, retentionRules, retCost, capFor, megaYear, newDual, iplReady, dualYearEnd, migrate, requestPitch, domesticRound, NATIONS, WTC_NATIONS, FNAME, MONTH, FK, START_YEAR, primary, makeWorld, wp, bestXI, nationPool, autoSquadC, effP, teamStrength, xiObjects,
-    ensureFit, newNational, morale, captaincy, setCaptain, defaultCapt, returnChance, askReturn, askedThisYear, advance, userMatch, recordResult, rankings, rankOf, wtcTable, seriesTally, groupTable, eventStage, seasonEnd, acceptOffer, allMatches, involves, avgRank, pitchFor,
+  return { tradeOpen, tradeState, tradeEval, tradeDo, tradeOfferDrop, tradeUntouch: trUntouch, TRADE_MAX, pressKnown, OV_COMPS, ovState: C => ovEnsure(C), ovLeaders, ovTeamOf, ovSeasonName, youthList, YOUTH_NAT, YOUTH_IPL, DOMC, domTeamOf, domState: C => domEnsure(C), domLeaders, domGroupTable, domSeasonName, setOppLevel, oppLevel: () => OPP_LV, styleOf, styleMul, exTeam, retPurse, megaSlab, retentionRules, retCost, capFor, megaYear, newDual, iplReady, dualYearEnd, migrate, requestPitch, domesticRound, NATIONS, WTC_NATIONS, FNAME, MONTH, FK, START_YEAR, primary, makeWorld, wp, bestXI, nationPool, autoSquadC, effP, teamStrength, xiObjects,
+    ensureFit, newNational, morale, captaincy, setCaptain, defaultCapt, returnChance, askReturn, retReason, retPitches, promOf, RET_WHY, RET_PITCH, askedThisYear, advance, userMatch, recordResult, rankings, rankOf, wtcTable, seriesTally, groupTable, eventStage, seasonEnd, acceptOffer, allMatches, involves, avgRank, pitchFor,
     tossAndBat, newFranchise, frAdvance, frUserMatch, frRecord, frTable, frSeasonEnd, applyRetention, frAcceptOffer, frCaps, frTeamOf, value, basePrice, userBid, userPass, userCanBid, autoUserBid, skipSet, isOverseas, frStage, simToEnd, summarize, inc, starPow, setName, reserveFor, userBlocked, skipBlocked, bidUpTo, runToTarget, runShortlist };
 })();
 
@@ -5792,7 +5907,7 @@ SCREENS.natSquad = () => {
   const avail = CAR.nationPool(C, C.country, f).filter(p => !sq.includes(p.name) && (flt === 'all' || p.role === flt)).sort((a, b) => CAR.primary(CAR.effP(b, f)) - CAR.primary(CAR.effP(a, f)));
   const lim = S.poolMore || 25;
   return `<div class="wrap wide" data-dctx="nsq"><button class="back" data-act="sqDone">‹ Back</button><h2>${esc(NAT[C.country].name)} ${fmtName(f)} squad</h2>
-   <div class="sub"><b>${sq.length}/${SQUAD_SIZE[f]}</b> · ${comp2(sq)}<br><span class="hint">Drag the handle to move players between the squad and the pool, or use the buttons.</span></div>
+   <div class="sub"><b>${sq.length}/${SQUAD_SIZE[f]}</b> · ${comp2(sq)}<br><span class="hint">Drag the handle to move players between the squad and the pool, or use the buttons.</span></div>${(() => { const pr = Object.keys(C.prom || {}).filter(x => x.endsWith('|' + f)).map(x => { const n = x.split('|')[0], o = CAR.promOf(C, n, f); return `<b>${esc(n)}</b>: ${o.text.toLowerCase()}${o.t === 'place' ? ` (${o.n}/3 played)` : o.t === 'managed' ? ` (${o.y === C.year ? o.n : 0}/${o.cap} this year)` : ''}`; }); return pr.length ? `<div class="note">Promises you made: ${pr.join('; ')}</div>` : ''; })()}
    <div class="row"><button class="btn small primary" data-act="go" data-s="natPool">+ Pick from national pool</button><button class="btn small ghost" data-act="natAutoSq">Auto-pick squad</button></div>
    <div class="tw lists"><section class="tc pane" data-keep="L"><h3>Squad <span class="cnt">${sq.length}/${SQUAD_SIZE[f]}</span></h3>
    <div class="dz" data-dz="squad">${list.map(n => `<div class="prow" data-dn="${esc(n)}">${GRIP}${cPlayerRow(CW(n), f, `<button class="mv x" data-act="natSqRm" data-n="${esc(n)}" aria-label="Remove">✕</button>`)}</div>`).join('') || '<div class="dzempty">Drag players here</div>'}</div>
@@ -5804,9 +5919,18 @@ SCREENS.natSquad = () => {
 };
 function askBtn(p, f) {
   const C = S.C; if (CAR.askedThisYear(C, p.name, f)) return `<button class="mv ask off" disabled>Said no</button>`;
-  const ch = CAR.returnChance(C, p, f), w = ch >= .65 ? 'likely' : ch >= .4 ? '50-50' : 'unlikely';
-  return `<button class="mv ask" data-act="natAsk" data-n="${esc(p.name)}" aria-label="Ask ${esc(p.name)} to come back to ${FMT_LONG[f]}">Ask back<small>${w}</small></button>`;
+  return `<button class="mv ask" data-act="natAskOpen" data-n="${esc(p.name)}" aria-label="Ask ${esc(p.name)} to come back to ${FMT_LONG[f]}">Ask back<small>why?</small></button>`;
 }
+const PITCH_NOTE = { plain: 'No promises.', managed: f => `He plays at most ${({ TEST: 6, ODI: 10, T20: 10 })[f]} ${FMT_LONG[f]} matches a year for you.`, home: 'You pick him only for home series and tournaments.', place: 'He must be in your XI for his next three matches in this format.', cup: 'You pick him only for the tournament, and he steps away again afterwards.' };
+SCREENS.natAsk = () => {
+  const C = S.C, f = S.sqf, p = CW(S.askN); if (!p) { S.screen = 'natSquad'; return SCREENS.natSquad(); }
+  const why = CAR.retReason(C, p, f), odds = ch => ch >= .6 ? 'likely' : ch >= .35 ? '50-50' : ch > 0 ? 'unlikely' : 'no chance';
+  return `<div class="wrap"><button class="back" data-act="go" data-s="natSquad">‹ Squad</button><h2>Ask ${esc(p.name)} back</h2>
+   <div class="sub">${FMT_LONG[f][0].toUpperCase() + FMT_LONG[f].slice(1)} · age ${p.age}. You can ask once a season, so choose the offer with care.</div>
+   <div class="card"><div class="t">Why he retired</div><div class="d">${CAR.RET_WHY[why]}</div></div>
+   ${why === 'done' ? '<div class="note">Nothing you offer will change this.</div>' : CAR.retPitches(C, p, f).map(k => { const n = PITCH_NOTE[k]; return `<div class="card"><div class="t">${CAR.RET_PITCH[k]}</div><div class="d">${typeof n === 'function' ? n(f) : n}${k === 'plain' ? '' : ' Break it and he retires from the format for good, and the board will not like it.'}</div><button class="btn ${k === 'plain' ? 'ghost' : 'primary'} center" data-act="natAsk" data-n="${esc(p.name)}" data-p="${k}">Offer this · ${odds(CAR.returnChance(C, p, f, k))}</button></div>`; }).join('')}
+  </div>`;
+};
 /* changing captain in a career: the squad notices */
 function moraleStrip(C, fs) {
   const m = CAR.morale(C), caps = fs.map(f => { const k = CAR.captaincy(C, f); return k.c ? `<span>${fs.length > 1 ? `<em>${fmtName(f)}</em> ` : ''}${esc(k.c)}</span>` : ''; }).join('<i class="dotsep">·</i>');
@@ -6095,6 +6219,32 @@ function frSquadHtml() { const C = S.C, T = C.teams[C.team]; const os = T.squad.
 function frFixtures() { const C = S.C, me = C.team; return C.fx.filter(z => z.h === me || z.a === me).map(z => { const opp = z.h === me ? z.a : z.h; return `<div class="mini"><b>${z.ko ? esc(z.label) + ' · ' : ''}${z.h === me ? 'v' : '@'} ${opp}</b> ${z.res ? esc(z.res.text) : ''}</div>`; }).join(''); }
 function frStats() { const c = CAR.frCaps(S.C); return `<h3>Orange Cap</h3>${c.orange.map((r, i) => `<div class="newsl">${i + 1}. ${esc(r.n)} (${r.team}) <b>${r.r}</b></div>`).join('')}<h3>Purple Cap</h3>${c.purple.map((r, i) => `<div class="newsl">${i + 1}. ${esc(r.n)} (${r.team}) <b>${r.w}</b></div>`).join('')}`; }
 function frNews() { const C = S.C; return (C.trophies.length ? `<div class="card"><div class="t">🏆 Trophies</div><div class="d">${C.trophies.map(esc).join(' · ')}</div></div>` : '') + C.news.slice().reverse().slice(0, 40).map(n => `<div class="newsl">${esc(n)}</div>`).join('') + (C.seasonLog.length ? '<h3>Past seasons</h3>' + C.seasonLog.map(s => `<div class="newsl">${s.year}: finished ${ordinal(s.pos)}, ${s.wins} wins${s.champion ? ' · champions ' + s.champion : ''}</div>`).join('') : ''); }
+/* ---- trading window (pre-auction) ---- */
+function trRow(C, s, on, act, lock) { const p = CW(s.name); return `<div class="prow tap${on ? ' in' : ''}${lock ? ' dis' : ''}" ${lock ? '' : `data-act="${act}" data-n="${esc(s.name)}"`}><span class="ck">${on ? '✓' : lock ? '🔒' : ''}</span>${cPlayerRow(p, 'T20', `<span class="fg sal"><b>${cr(s.price)}</b><small>worth ~${cr(CAR.value(p))}</small></span>`, { os: true })}</div>`; }
+SCREENS.frTrade = () => {
+  const C = S.C; if (!CAR.tradeOpen(C)) { S.screen = 'frHub'; return SCREENS.frHub(); }
+  const st = CAR.tradeState(C), me = C.team, T = C.teams[me], codes = Object.keys(C.teams).filter(c => c !== me), k = S.trK && C.teams[S.trK] && S.trK !== me ? S.trK : (S.trK = codes[0]);
+  const give = (S.trGive = (S.trGive || []).filter(n => T.squad.some(s => s.name === n))), get = (S.trGet = (S.trGet || []).filter(n => C.teams[k].squad.some(s => s.name === n)));
+  const unt = CAR.tradeUntouch(C, k), left = CAR.TRADE_MAX - st.done, byP = (a, b) => b.price - a.price;
+  const offers = st.offers.map((o, i) => `<div class="card"><div class="t">${esc(C.teams[o.k].name)} want ${esc(o.give.join(' and '))}</div><div class="d">They offer ${esc(o.get.join(' and '))} in return. ${o.get.map(n => `${esc(n)}: ${cr(C.teams[o.k].squad.find(s => s.name === n).price)} contract, worth about ${cr(CAR.value(CW(n)))}`).join('; ')}. ${o.give.map(n => `${esc(n)}: ${cr(T.squad.find(s => s.name === n).price)}, worth about ${cr(CAR.value(CW(n)))}`).join('; ')}.</div><div class="row2"><button class="btn primary" data-act="trTake" data-i="${i}">Accept</button><button class="btn ghost" data-act="trDrop" data-i="${i}">Decline</button></div></div>`).join('');
+  return `<div class="wrap"><button class="back" data-act="go" data-s="frHub">‹ Retentions</button><h2>Trading window</h2>
+   <div class="sub">Swap players with another franchise, or move one player one way. A player moves on his current contract, and he has to agree. Each side keeps its franchise players (🔒). ${left > 0 ? `You can make ${left} more trade${left > 1 ? 's' : ''} before the auction.` : 'You have used all your trades for this window.'}</div>
+   ${offers ? `<h3>Offers for you</h3>${offers}` : ''}
+   ${st.log.length ? `<h3>Done this window</h3><div class="note">${st.log.map(esc).join('<br>')}</div>` : ''}
+   <h3>Propose a trade</h3><div class="seg wrap2">${codes.map(c => `<button class="${c === k ? 'on' : ''}" data-act="trTeam" data-c="${c}">${c}</button>`).join('')}</div>
+   <label class="f">You get, from ${esc(C.teams[k].name)}</label><div class="plist">${C.teams[k].squad.slice().sort(byP).map(s => trRow(C, s, get.includes(s.name), 'trGet', unt.includes(s.name))).join('')}</div>
+   <label class="f">You give</label><div class="plist">${T.squad.slice().sort(byP).map(s => trRow(C, s, give.includes(s.name), 'trGive', false)).join('')}</div>
+   <div class="ctabar"><span>Get <b>${get.length}</b> · give <b>${give.length}</b></span><button class="btn primary" data-act="trPropose" ${left > 0 && (get.length || give.length) ? '' : 'disabled'}>Propose</button></div></div>`;
+};
+function trAfter(C) { S.keepFor = null; S.trGive = []; S.trGet = []; saveCareer(); }
+Object.assign(ACT, {
+  trTeam: d => { S.trK = d.c; S.trGet = []; const y = window.scrollY; render(); window.scrollTo(0, y); },
+  trGet: d => { const a = S.trGet, i = a.indexOf(d.n); if (i >= 0) a.splice(i, 1); else if (a.length < 2) a.push(d.n); else toast('Two players at most on each side', 'm'); const y = window.scrollY; render(); window.scrollTo(0, y); },
+  trGive: d => { const a = S.trGive, i = a.indexOf(d.n); if (i >= 0) a.splice(i, 1); else if (a.length < 2) a.push(d.n); else toast('Two players at most on each side', 'm'); const y = window.scrollY; render(); window.scrollTo(0, y); },
+  trPropose: () => { const C = S.C, r = CAR.tradeDo(C, S.trK, S.trGive.slice(), S.trGet.slice()); if (r.ok) { trAfter(C); toast('Trade done. ' + r.why, 'm'); } else toast(r.why, 'm'); const y = window.scrollY; render(); window.scrollTo(0, r.ok ? 0 : y); },
+  trTake: d => { const C = S.C, o = CAR.tradeState(C).offers[+d.i]; if (!o) return; const r = CAR.tradeDo(C, o.k, o.give.slice(), o.get.slice()); if (r.ok) { trAfter(C); toast('Trade done', 'm'); } else { toast(r.why, 'm'); } render(); },
+  trDrop: d => { CAR.tradeOfferDrop(S.C, +d.i); saveCareer(); render(); },
+});
 SCREENS.retention = () => {
   const C = S.C, T = C.teams[C.team], R = CAR.retentionRules(C);
   const key = C.year + R.kind + C.team;
@@ -6110,6 +6260,7 @@ SCREENS.retention = () => {
    <div class="fx2"><div class="spread"><span>Salary cap</span><b>${cr(R.cap)}</b></div><div class="spread"><span>${R.kind === 'mega' ? 'Retention cost' : 'Kept salaries'}</span><b>${cr(cost)}</b></div><div class="spread"><span>Purse for the auction</span><b style="color:${purse < 5 ? '#ff9f9f' : '#7ee0b8'}">${cr(purse)}</b></div><div class="spread"><span>Squad</span><b>${S.keep.length}/25 · overseas ${os}/8</b></div></div>
    <div class="plist">${T.squad.slice().sort((a, b) => b.price - a.price).map(s => { const on = S.keep.includes(s.name), i = order(s.name); return `<div class="prow tap${on ? ' in' : ''}" data-act="keepT" data-n="${esc(s.name)}"><span class="ck">${on ? '✓' : ''}</span>${cPlayerRow(CW(s.name), 'T20', `<span class="fg sal"><b>${R.kind === 'mega' ? (on ? cr(CAR.megaSlab(C, S.keep, s.name)) : '—') : cr(s.price)}</b><small>worth ~${cr(CAR.value(CW(s.name)))}</small></span>`, { os: true })}</div>`; }).join('')}
    </div>
+   ${CAR.tradeOpen(C) ? `<button class="btn center ghost" data-act="go" data-s="frTrade">Trading window${CAR.tradeState(C).offers.length ? ` · ${CAR.tradeState(C).offers.length} offer${CAR.tradeState(C).offers.length > 1 ? 's' : ''} for you` : ''} ›</button>` : ''}
    <div class="ctabar"><span><b>${S.keep.length}</b> kept · ${cr(purse)}</span><button class="btn primary" data-act="keepDone" ${purse < 0 || os > 8 ? 'disabled' : ''}>Confirm → auction</button></div></div>`;
 };
 
@@ -6144,11 +6295,12 @@ Object.assign(ACT, {
   natSquad: d => { S.sqf = d.f; S.sqfx = d.fx || null; S.poolFilter = 'all'; S.screen = 'natSquad'; render(); window.scrollTo(0, 0); },
   natAutoSq: () => { S.C.squads[S.sqf] = CAR.autoSquadC(S.C, S.C.country, S.sqf); saveCareer(); render(); },
   natSqRm: d => { S.C.squads[S.sqf] = S.C.squads[S.sqf].filter(n => n !== d.n); saveCareer(); render(); },
+  natAskOpen: d => { S.askN = d.n; S.askY = window.scrollY; S.screen = 'natAsk'; render(); window.scrollTo(0, 0); },
   natAsk: d => {
-    const C = S.C, f = S.sqf, r = CAR.askReturn(C, d.n, f), sq = C.squads[f];
+    const C = S.C, f = S.sqf, r = CAR.askReturn(C, d.n, f, d.p || 'plain'), sq = C.squads[f]; S.screen = 'natSquad';
     if (r.again) { toast(`${d.n} already said no this season`, 'm'); return; }
     if (r.ok) { if (!sq.includes(d.n) && sq.length < SQUAD_SIZE[f]) sq.push(d.n); toast(`${d.n} is back for ${FMT_LONG[f]}!${sq.includes(d.n) ? ' Added to the squad.' : ' Squad is full: make room to add him.'}`, 'm'); }
-    else toast(`${d.n} said no. You can ask again next season.`, 'm');
+    else toast(r.final ? `${d.n} said no, and it is final.` : `${d.n} said no. You can ask again next season with a different offer.`, 'm');
     saveCareer(); const y = window.scrollY; render(); window.scrollTo(0, y);
   },
   natPoolT: d => { const sq = S.C.squads[S.sqf], i = sq.indexOf(d.n); if (i < 0 && retiredFrom(CW(d.n), S.sqf)) { ACT.natAsk(d); return; } if (i >= 0) sq.splice(i, 1); else { if (sq.length >= SQUAD_SIZE[S.sqf]) { toast(`Squad is full (${SQUAD_SIZE[S.sqf]}). Remove someone first.`, 'm'); return; } sq.push(d.n); } saveCareer(); const y = window.scrollY; render(); window.scrollTo(0, y); },
@@ -6215,6 +6367,8 @@ const _origBack = window.__androidBack;
 window.__androidBack = () => {
   const sc = S.screen;
   if (sc === 'sqHist') { S.screen = 'natHub'; render(); return; }
+  if (sc === 'frTrade') { S.screen = 'frHub'; render(); return; }
+  if (sc === 'natAsk') { S.screen = 'natSquad'; render(); return; }
   if (['natSquad', 'natPool', 'cXI', 'player'].includes(sc)) { S.screen = sc === 'natPool' ? 'natSquad' : S.C && S.C.mode === 'fr' ? 'frHub' : 'natHub'; render(); return; }
   if (['natHub', 'frHub', 'auction', 'natNew', 'frNew', 'natReview'].includes(sc)) { saveCareer(); S.screen = 'home'; render(); return; }
   if (sc === 'match' && S.ctx) { ACT.leave(); return; }
