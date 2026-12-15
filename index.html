@@ -3647,7 +3647,7 @@ const CAR = (() => {
   const RET_PITCH = { plain: 'Just ask him', managed: 'A managed workload', home: 'Home series only', place: 'A guaranteed place for three matches', cup: 'Only for the World Cup' };
   const RET_ODDS = { body: { plain: .15, managed: .65, home: .3, place: .2, cup: .45 }, family: { plain: .2, managed: .4, home: .7, place: .2, cup: .45 },
     snub: { plain: .15, managed: .15, home: .15, place: .75, cup: .3 }, league: { plain: .1, managed: .3, home: .15, place: .15, cup: .7 } };
-  const RET_CAP = { TEST: 12, ODI: 15, T20: 15 }; // matches a year under a managed workload: about two series (Varun, 15 Dec 2026; were 6, 10, 10)
+  const RET_CAP = { TEST: 12, ODI: 20, T20: 15 }; // matches a year under a managed workload: Varun's numbers, 15 Dec 2026: 12 Tests, 20 ODIs; T20Is left at 15 (originally 6, 10, 10)
   const retHash = s => { let h = 5; for (let i = 0; i < s.length; i++) h = (h * 37 + s.charCodeAt(i)) % 1000003; return h % 100; };
   function retReason(C, p, f) {
     const age = p.age || 30, h = retHash(p.name + '|' + f);
@@ -5962,7 +5962,7 @@ function askBtn(p, f) {
   const C = S.C; if (CAR.askedThisYear(C, p.name, f)) return `<button class="mv ask off" disabled>Said no</button>`;
   return `<button class="mv ask" data-act="natAskOpen" data-n="${esc(p.name)}" aria-label="Ask ${esc(p.name)} to come back to ${FMT_LONG[f]}">Ask back<small>why?</small></button>`;
 }
-const PITCH_NOTE = { plain: 'No promises.', managed: f => `He plays at most ${CAR.RET_CAP[f]} ${FMT_LONG[f]} matches a year for you, about two series.`, home: 'You pick him only for home series and tournaments.', place: 'He must be in your XI for his next three matches in this format.', cup: 'You pick him only for the tournament, and he steps away again afterwards.' };
+const PITCH_NOTE = { plain: 'No promises.', managed: f => `He plays at most ${CAR.RET_CAP[f]} ${FMT_LONG[f]} matches a year for you.`, home: 'You pick him only for home series and tournaments.', place: 'He must be in your XI for his next three matches in this format.', cup: 'You pick him only for the tournament, and he steps away again afterwards.' };
 SCREENS.natAsk = () => {
   const C = S.C, f = S.sqf, p = CW(S.askN); if (!p) { S.screen = 'natSquad'; return SCREENS.natSquad(); }
   const why = CAR.retReason(C, p, f), odds = ch => ch >= .6 ? 'likely' : ch >= .35 ? '50-50' : ch > 0 ? 'unlikely' : 'no chance';
