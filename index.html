@@ -3554,7 +3554,7 @@ const CAR = (() => {
       p.form = s ? s[0] : 0; p.bform = s ? s[1] : 0; p.last = s ? s[2].map(String) : []; delete p.conf; delete p.dlast; }
   }
   function makeWorld(year) {
-    const W = { year, players: {}, gen: 0, rv: 15 };
+    const W = { year, players: {}, gen: 0, rv: 16 };
     for (const p of allPlayers()) {
       if (p.w || p.era !== 'M') continue;
       const by = BIRTH[p.name], age = by && year - by >= 15 && year - by <= 48 ? year - by : estAge(p); // a birth year that gives an impossible age is a bad record
@@ -3602,10 +3602,11 @@ const CAR = (() => {
   }
   /* the year's players of 19 to 22: India gets sixteen with every role covered (four all-rounders, six bowlers), three real prospects and, most years, one generational talent */
   const EM_IND = ['B', 'A', 'P', 'S', 'B', 'B', 'B', 'W', 'W', 'A', 'A', 'A', 'P', 'P', 'P', 'S'];
+  const EM_OS = ['AUS', 'ENG', 'SA', 'NZ', 'WI', 'SL', 'AFG', 'BAN', 'PAK'], EM_ROLES = ['B', 'W', 'A', 'P', 'S', 'A', 'B', 'W', 'S'];
   function emergingIntake(C, c) {
     const out = [];
     if (c === 'IND') EM_IND.forEach((r, i) => out.push(makeEmerging(C, c, i === 0 ? (R() < .7 ? 2 : 1) : i < 4 ? 1 : 0, r)));
-    else if (['AUS', 'ENG', 'SA', 'NZ', 'WI', 'SL', 'AFG', 'BAN', 'PAK'].includes(c)) for (let i = 0; i < 2; i++) out.push(makeEmerging(C, c, R() < .08 ? 2 : R() < .3 ? 1 : 0, pk(['B', 'A', 'A', 'P', 'P', 'S', 'W'])));
+    else { const k = EM_OS.indexOf(c); if (k >= 0) for (let i = 0; i < 3; i++) out.push(makeEmerging(C, c, R() < .08 ? 2 : R() < .3 ? 1 : 0, EM_ROLES[(k * 3 + i + (C.world.year || 0)) % EM_ROLES.length])); } // 0.8.26: three each, roles in rotation so every year has overseas keepers, batters and all-rounders
     return out;
   }
   function makeDomestic(C, young) {
@@ -4558,7 +4559,9 @@ const CAR = (() => {
     const elig = pool.filter(p => p._v >= .3 || (p.age <= 23 && (p.c === 'IND' || (p.pot || 0) >= 74))).sort((a, b) => b._v - a._v);
     const osAll = elig.filter(p => p.c !== 'IND'), osTop = osAll.slice(0, mega ? 240 : 180);
     // 0.8.22: overseas prospects (23 or under, potential 78+) always get a place: by value alone the established players crowded them out
-    const osYoung = osAll.filter(p => !osTop.includes(p) && p.age <= 23 && (p.pot || 0) >= 78).sort((a, b) => b.pot - a.pot).slice(0, 60);
+    // 0.8.26: chosen role by role, so keepers and batters are there as well as the fast bowlers who top the potential list
+    const osYoung = []; for (const [r, n, min] of [['B', 12, 76], ['W', 8, 72], ['A', 12, 76], ['P', 14, 78], ['S', 10, 78]])
+      osYoung.push(...osAll.filter(p => p.role === r && !osTop.includes(p) && p.age <= 23 && (p.pot || 0) >= min).sort((a, b) => b.pot - a.pot).slice(0, n));
     const top = elig.filter(p => p.c === 'IND').slice(0, mega ? 420 : 300).concat(osTop, osYoung).sort((a, b) => b._v - a._v);
     const real = !mega && typeof IPL_AUCTION_REAL !== 'undefined' && IPL_AUCTION_REAL[C.year];
     if (real) return startRealAuction(C, real, own);
@@ -4574,7 +4577,7 @@ const CAR = (() => {
     }
     const leftover = capped.filter(p => !sets.some(s => s.lots.includes(p.name)));
     if (leftover.length) sets.push({ name: 'Capped players', lots: leftover.map(p => p.name) });
-    const young = uncapped.filter(p => p.age <= 21), others = uncapped.filter(p => p.age > 21);
+    const young = uncapped.filter(p => p.age <= 22), others = uncapped.filter(p => p.age > 22);
     for (const [grp, label, size] of [[young, 'Emerging', 10], [others, 'Uncapped', 12]]) for (let round = 0; round < 40; round++) { let any = false;
       for (const r of ['B', 'W', 'A', 'P', 'S']) { const ls = grp.filter(p => p.role === r).slice(round * size, round * size + size); if (ls.length) { any = true; sets.push({ name: `${label} ${byRole[r].toLowerCase()} ${round + 1}`, lots: ls.map(p => p.name) }); } }
       if (!any) break; }
@@ -5006,7 +5009,7 @@ const CAR = (() => {
 
 
   /* save migration: bring existing careers up to the current roster (0.3.3 players and re-ratings) */
-  const RV = 15;
+  const RV = 16;
   const DELTA_V2 = { 'Travis Head': [2, 0], 'Cameron Green': [4, 4], 'Alex Carey': [4, 0], 'Josh Inglis': [2, 0], 'Scott Boland': [12, 3], 'Mitchell Marsh': [1, 2],
     'Tim David': [4, 0], 'Pat Cummins': [10, 0], 'Mitchell Starc': [12, 0], 'Josh Hazlewood': [6, 0], 'Nathan Lyon': [13, 0], 'Adam Zampa': [8, 0], 'Matthew Short': [2, 5],
     'Jake Fraser-McGurk': [2, 0], 'Sam Konstas': [1, 0], 'Beau Webster': [2, 2], 'Matt Renshaw': [2, 0], 'Jake Weatherald': [3, 0], 'Mitchell Owen': [3, 2],
@@ -5098,7 +5101,10 @@ const CAR = (() => {
       const F = C.mode === 'fr' ? C : C._frRef;
       { try { const H = F || C; for (const [r, st] of [['A', 2], ['A', 1], ['A', 0], ['A', 0], ['P', 2], ['P', 1], ['S', 1], ['B', 1]]) makeEmerging(H, 'IND', st, r); } catch (e) {} } // this year's missing prospects, all-rounders first
     }
-    if (rv < 15) { // 0.8.21, 0.8.22, 0.8.25: an auction built from an older pool is rebuilt or topped up
+    if (rv < 16) { // 0.8.26: overseas prospects in the roles that were missing (keepers and batters above all)
+      try { const H = (C.mode === 'fr' ? C : C._frRef) || C; for (const [c, r, st] of [['AUS', 'W', 1], ['SA', 'W', 1], ['ENG', 'W', 0], ['NZ', 'W', 0], ['ENG', 'B', 1], ['AUS', 'B', 0], ['WI', 'B', 1], ['SA', 'A', 1], ['NZ', 'A', 0], ['SL', 'S', 1], ['AFG', 'S', 0], ['WI', 'P', 0]]) makeEmerging(H, c, st, r); } catch (e) {}
+    }
+    if (rv < 16) { // 0.8.21, 0.8.22, 0.8.25, 0.8.26: an auction built from an older pool is rebuilt or topped up
       const F = C.mode === 'fr' ? C : C._frRef;
       if (F && F.phase === 'auction' && F.au && !F.au.real) { try {
         const old = F.au, fresh0 = !(old.sold || []).length && !(old.unsold || []).length && old.si === 0 && old.li <= 1;
