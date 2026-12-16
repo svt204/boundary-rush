@@ -39,6 +39,7 @@ input[type=checkbox]{width:22px;height:22px;accent-color:#ffcf40}
 .seg.sm button{padding:8px 3px;font-size:13px;min-width:44px}
 .prow.dis{opacity:.45}.row2{display:flex;gap:8px;margin-top:10px}.row2 .btn{flex:1}
 small.plus{color:#7fd18b;font-weight:600}
+.talkb{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.talkb .btn{flex:1 1 46%}
 .autoh{font-weight:500;color:#8b97a5;font-size:12px;margin-left:6px}
 .toggle{display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid #232d39;gap:10px}
 .toggle.sm{padding:8px 0 0;border:0;font-size:13px;color:#8d98a6}
@@ -3104,6 +3105,58 @@ const ENG = (() => {
     four: ['FOUR! driven through the covers', 'FOUR! pulled hard behind square', 'FOUR! cut past point', 'FOUR! flicked off the pads to fine leg', 'FOUR! punched straight past the bowler', 'FOUR! edged, and it flies past slip', 'FOUR! swept fine', 'FOUR! lofted over mid-off'],
     six: ['SIX! launched over long-on', 'SIX! pulled into the stands at midwicket', 'SIX! slog-swept over deep square', 'SIX! straight over the bowler\'s head', 'SIX! cleared the ropes at long-off', 'SIX! scooped over fine leg'],
   };
+  /* 0.8.25: commentary that reads the match. Extra shot lines by bowling type, and a clause after the ball or the over when the situation calls for one. */
+  const T_PACE = { dot: ['short of a length, fended off', 'full and straight, dug out', 'bouncer, he sways out of the way', 'nips back and hits the pad, going down leg'], one: ['short ball, pulled down to fine leg for one', 'yorker squeezed out to cover for a single'],
+    four: ['FOUR! short and wide, slashed over point', 'FOUR! overpitched, driven straight back past the bowler', 'FOUR! bouncer hooked in front of square'], six: ['SIX! short ball hooked over fine leg', 'SIX! length ball picked up over midwicket'] };
+  const T_SPIN = { dot: ['tossed up, defended on the front foot', 'turn and bounce, beaten on the outside edge', 'goes back and blocks', 'quicker one, kept out'], one: ['uses his feet and works it to long-on for one', 'swept to deep square for a single', 'turned off the pads for one'],
+    four: ['FOUR! down the track and lofted over mid-on', 'FOUR! reverse swept past short third', 'FOUR! rocks back and cuts'], six: ['SIX! down the pitch and over long-on', 'SIX! slog-swept into the crowd'] };
+  const ordW = n => ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'][n] || n + 'th';
+  function chaseLine(m, inn) { const F = FMT[m.format]; if (!inn.target) return ''; const need = inn.target - inn.runs; if (need <= 0) return '';
+    if (!F.quota) return ` ${need} to win.`; const left = F.overs * 6 - inn.balls; return left > 0 ? ` ${need} needed from ${left} ball${left === 1 ? '' : 's'}.` : ''; }
+  function lateChase(m, inn, balls) { const F = FMT[m.format]; return !!(inn.target && F.quota && F.overs * 6 - inn.balls <= balls && inn.target - inn.runs > 0); }
+  function ctxWicket(m, inn, oc, bw, wp, credit) {
+    const out = [], code = m.teams[inn.bat].code, f = inn.fow, w = inn.wkts, stand = inn.part ? inn.part.r : 0;
+    if (oc.r === 0) out.push(oc.b <= 1 ? ' A golden duck.' : ' Gone for a duck.');
+    else if (oc.r >= 90 && oc.r < 100) out.push(` He falls ${100 - oc.r} short of a hundred.`);
+    else if (oc.r >= 45 && oc.r < 50) out.push(` ${50 - oc.r} short of his fifty.`);
+    else if (oc.r >= 100) out.push(' A fine innings ends.');
+    if (credit && (bw.seq || 0) + 1 === 2) out.push(` ${sur(wp.name)} is on a hat-trick.`);
+    else if (credit && bw.w >= 3) out.push(` That is ${bw.w} for ${sur(wp.name)}.`);
+    if (stand >= 50) out.push(` It ends a stand of ${stand}.`);
+    else if (w >= 3 && f.length >= 3 && f[f.length - 1].r - f[f.length - 3].r <= 12) out.push(` ${code} have lost three for ${f[f.length - 1].r - f[f.length - 3].r}.`);
+    if (out.length < 2 && (lateChase(m, inn, 36) || (!FMT[m.format].quota && inn.target))) out.push(chaseLine(m, inn) + (w < 10 && w >= 6 ? ` ${10 - w} wicket${10 - w === 1 ? '' : 's'} left.` : ''));
+    return out.slice(0, 2).join('');
+  }
+  function ctxBall(m, inn, c, out, runs) {
+    const code = m.teams[inn.bat].code, ob = inn.ob, bd = out === 'four' || out === 'six';
+    if (bd) {
+      let n = 1; for (let i = ob.length - 1; i >= 0 && (ob[i] === '4' || ob[i] === '6'); i--) n++;
+      const inOver = 1 + ob.filter(x => x === '4' || x === '6').length, before = inn.runs - runs;
+      for (const k of [50, 100, 150, 200, 250, 300, 350, 400]) if (before < k && inn.runs >= k) return ` That brings up the ${k} for ${code}.`;
+      if (c.r >= 90 && c.r < 100) return ` He moves to ${c.r}.`;
+      if (lateChase(m, inn, 30)) return chaseLine(m, inn);
+      if (n >= 3) return ` ${n === 3 ? 'Three' : n === 4 ? 'Four' : n} boundaries in a row.`;
+      if (n === 2) return ' Back-to-back boundaries.';
+      if (inOver >= 3) return ` ${inOver} boundaries in the over already.`;
+      if (out === 'six' && c.s6 >= 3) return ` His ${ordW(c.s6)} six.`;
+      return '';
+    }
+    if (lateChase(m, inn, 12)) return chaseLine(m, inn);
+    if (out === 'dot' && FMT[m.format].quota) { let n = 1; for (let i = ob.length - 1; i >= 0 && ob[i] === '0'; i--) n++; if (n === 4 || n === 5) return ` ${n === 4 ? 'Four' : 'Five'} dots in a row, the pressure builds.`; }
+    if (c.r >= 95 && c.r < 100 && runs) return ` ${100 - c.r} away from his hundred.`;
+    return '';
+  }
+  function ctxOver(m, inn, bw) { // called after the over number has moved on
+    const F = FMT[m.format], runs = inn.overRuns, wk = inn.overWk || 0, o = [];
+    o.push(` (${wk && !runs ? 'a wicket maiden' : !runs ? 'a maiden' : runs + ' off it' + (wk ? ', ' + wk + ' wicket' + (wk > 1 ? 's' : '') : '')}; ${sur(inn.last)} ${Math.floor(bw.b / 6)}-${bw.r}-${bw.w})`);
+    if (F.quota) {
+      if (inn.overNo === F.pp) o.push(` Powerplay done.`);
+      if (inn.target) { const need = inn.target - inn.runs, left = F.overs * 6 - inn.balls; if (need > 0 && left > 0) o.push(` Need ${need} from ${left} at ${(need * 6 / left).toFixed(1)} an over.`); }
+      else if (inn.overNo >= 2) { const rr = inn.runs * 6 / inn.balls; o.push(` Run rate ${rr.toFixed(1)}${inn.overNo === F.death ? ', and the death overs begin' : ''}.`); }
+    } else if (inn.target) { const need = inn.target - inn.runs; if (need > 0 && inn.overNo % 5 === 0) o.push(` ${need} to win, ${10 - inn.wkts} wickets in hand.`); }
+    else if (inn.n >= 1 && inn.overNo % 10 === 0 && m.innings.length >= 2) { const a = m.innings.filter(i => i.bat === inn.bat).reduce((t, i) => t + i.runs, 0), b = m.innings.filter(i => i.bat !== inn.bat).reduce((t, i) => t + i.runs, 0), d = a - b; o.push(d === 0 ? ' Scores level.' : ` ${m.teams[inn.bat].code} ${d > 0 ? 'lead by ' + d : 'trail by ' + (-d)}.`); }
+    return o.join('');
+  }
   /* traits from real career records (PTRAITS in the game data): c converts starts, v senior pro, n newcomer, e keeps it tight, s strike bowler */
   // phase specialists: better in their own part of a limited-overs innings, ordinary outside it
   const PH_TR = 2.5, phTr = (m, inn, p, codes) => { const ph = inn ? phaseOf(m, inn) : -1; return ph >= 0 && trOf(p.name).includes(codes[ph]) ? PH_TR : 0; };
@@ -3211,7 +3264,7 @@ const ENG = (() => {
       inn.wkts++; if (credit) { bw.w++; inn.overWk++; }
       inn.fow.push({ w: inn.wkts, r: inn.runs, ov: ovStr(inn.balls), name: oc.name });
       e.wkt = { how, who: oc.name, bowler: wp.name, fielder, runs: oc.r, balls: oc.b };
-      e.text = wktText(e.wkt, oc) ;
+      e.text = wktText(e.wkt, oc) + (x => x ? '.' + x : '')(ctxWicket(m, inn, oc, bw, wp, credit));
       inn.ob.push('W');
       bw.seq = (bw.seq || 0) + (credit ? 1 : 0);
       if (credit && bw.seq >= 3) { ev(m, { t: 'milestone', kind: 'hattrick', text: `HAT-TRICK for ${wp.name}!` }); }
@@ -3230,7 +3283,7 @@ const ENG = (() => {
       const CT = CONF_BALL[m.format], db = CT[out] + (c.b > 20 ? CT.stay : 0);
       bp.conf = clamp(bp.conf + confSwing(bp.name, db), 5, 98); wp.conf = clamp(wp.conf + confSwing(wp.name, -CT[out] * .8), 5, 98); }
     if (nob) wp.conf = clamp(wp.conf - 1, 5, 98);
-    e.text = (nob ? 'No-ball! ' : '') + (fh ? 'Free hit: ' : '') + (ext ? (ext === 4 ? 'Four byes' : (e.ext === 'lb' ? 'Leg bye' : 'Bye')) : pk(T[out]));
+    e.text = (nob ? 'No-ball! ' : '') + (fh ? 'Free hit: ' : '') + (ext ? (ext === 4 ? 'Four byes' : (e.ext === 'lb' ? 'Leg bye' : 'Bye')) : pk(T[out].concat((wp.bt === 's' ? T_SPIN : T_PACE)[out] || []))) + (ext ? '' : (x => x ? '.' + x : '')(ctxBall(m, inn, c, out, runs)));
     inn.ob.push(nob ? (runs ? runs + 'nb' : 'nb') : ext ? ext + (e.ext === 'lb' ? 'lb' : 'b') : String(runs));
     ev(m, e);
     if (before50 < 50 && c.r >= 50) bp.conf = clamp(bp.conf + 6, 5, 98);
@@ -3239,6 +3292,7 @@ const ENG = (() => {
     if (before50 < 50 && c.r >= 50 && c.r < 100) ev(m, { t: 'milestone', kind: '50', text: `FIFTY for ${c.name} (${c.b} balls)` });
     if (before50 < 100 && c.r >= 100) ev(m, { t: 'milestone', kind: '100', text: `HUNDRED for ${c.name}! (${c.b} balls)` });
     if (before50 < 200 && c.r >= 200) ev(m, { t: 'milestone', kind: '200', text: `DOUBLE HUNDRED for ${c.name}!` });
+    { const pr = inn.part.r, pb = pr - runs - ext; for (const k of [50, 100, 150, 200]) if (pb < k && pr >= k) { const o = inn.card[inn.non]; ev(m, { t: 'milestone', kind: 'stand', text: `${k === 50 ? 'Fifty' : k === 100 ? 'Hundred' : k} partnership: ${sur(c.name)} and ${o ? sur(o.name) : 'his partner'} (${inn.part.b} balls)` }); } }
     afterBall(m, e, runs + ext);
     return e;
   }
@@ -3277,7 +3331,7 @@ const ENG = (() => {
     m.teams[inn.bowl].xi.forEach(p => { if (p === wp) p.energy = Math.max(0, p.energy - (m.format === 'TEST' ? (p.bt === 'p' ? 9 : 5) : (p.bt === 'p' ? 6 : 3))); else p.energy = Math.min(100, p.energy + (m.format === 'TEST' ? 5 : 4)); });
     inn.last = inn.cur; inn.cur = null; inn.overNo++; inn.ballAge++;
     const t = inn.str; inn.str = inn.non; inn.non = t;
-    ev(m, { t: 'over', text: `End of over ${inn.overNo}: ${m.teams[inn.bat].code} ${inn.runs}/${inn.wkts}`, ov: inn.overNo });
+    ev(m, { t: 'over', text: `End of over ${inn.overNo}: ${m.teams[inn.bat].code} ${inn.runs}/${inn.wkts}` + ctxOver(m, inn, bw), ov: inn.overNo });
     if (F.quota && inn.balls >= F.overs * 6) return endInnings(m);
     if (m.format === 'TEST') {
       if (inn.ballAge === 80) ev(m, { t: 'info', text: 'New ball available' });
@@ -3474,6 +3528,8 @@ for (const n in REP_TR) { PTRAITS[n] = (PTRAITS[n] || '') + REP_TR[n].map(t => t
 // pressure by reputation, used only where the records and awards say nothing either way
 const PRESS_REP = {"Matheesha Pathirana":["k","Reputation: his Cricbuzz profile uses 'under pressure', 'crunch moments'"],"Heinrich Klaasen":["k","Reputation: his Cricbuzz profile uses 'under pressure', 'calm in the'"],"Angelo Mathews":["k","Reputation: his Cricbuzz profile uses 'composure', 'finisher'"],"Tilak Varma":["k","Reputation: his Cricbuzz profile uses 'composure', 'crunch situations', 'match-winner'"],"Varun Chakravarthy":["k","Reputation: his Cricbuzz profile uses 'under pressure', 'crunch situations', 'calmness under'"],"Ashwani Kumar":["k","Reputation: his Cricbuzz profile uses 'crunch moments', 'pressure situation'"],"Rahul Tripathi":["k","Reputation: his Cricbuzz profile uses 'under pressure', 'finisher'"],"Shubman Gill":["g","Reputation: his Cricbuzz profile uses 'big stage', 'rose to the occasion'"],"Shahrukh Khan":["g","Reputation: his Cricbuzz profile uses 'big stage', 'finisher'"],"Marnus Labuschagne":["g","Reputation: his Cricbuzz profile uses 'when it mattered the most', 'under pressure'"],"Will Jacks":["k","Reputation: his Cricbuzz profile uses 'crunch situations', 'match-winner'"],"Virat Kohli":["g","Reputation: his Cricbuzz profile uses 'big-match', 'big occasion', 'under pressure'"],"Ajinkya Rahane":["g","Reputation: his Cricbuzz profile uses 'big stage', 'under pressure'"],"Sherfane Rutherford":["g","Reputation: his Cricbuzz profile uses 'big stage', 'finisher', 'pressure situation'"],"Sean Williams":["k","Reputation: his Cricbuzz profile uses 'under pressure', 'crunch situation'"],"David Miller":["k","Reputation: his Cricbuzz profile uses 'composure', 'finisher'"],"Manish Pandey":["g","Reputation: his Cricbuzz profile uses 'big-match', 'big stage', 'composure'"],"Mitchell Santner":["k","Reputation: his Cricbuzz profile uses 'composure', 'crunch moments', 'pressure situation'"],"Harry Brook":["g","Reputation: his Cricbuzz profile uses 'big stage', 'under pressure', 'crunch situation'"],"Jos Buttler":["k","Reputation: his Cricbuzz profile uses 'under pressure', 'finisher'"],"Rinku Singh":["k","Reputation: his Cricbuzz profile uses 'under pressure', 'composure', 'finisher'"],"Jasprit Bumrah":["k","Reputation: his Cricbuzz profile uses 'crunch moments', 'match-winner'"],"Steve Smith":["g","Reputation: his Cricbuzz profile uses 'big stage', 'finisher'"],"KL Rahul":["k","Reputation: his Cricbuzz profile uses 'under pressure', 'finisher'"],"Hardik Pandya":["g","Reputation: his Cricbuzz profile uses 'big stage', 'finisher', 'crunch situations'"],"Corbin Bosch":["g","Reputation: his Cricbuzz profile uses 'big-match', 'under pressure'"]};
 for (const n in PRESS_REP) if (!PRESS_REAL[n] || PRESS_REAL[n][0] === 'o') PRESS_REAL[n] = PRESS_REP[n];
+// 0.8.25: bad birth dates in the source pages (a birth year after 2011 is impossible for a player in the game)
+for (const n in PBIO) { const m = /(\d{4})\s*$/.exec(PBIO[n][0] || ''); if (m && +m[1] > 2011) PBIO[n][0] = ''; }
 
 /* Boundary Rush Manager — career logic (national team + IPL franchise). No DOM.
    Depends on: roster (allPlayers, fmtP, pickXI, autoSquad, CTRY, SQUAD_SIZE), ENG, cdata (BIRTH, NAMES, IPL, IPL_GROUPS). */
@@ -3498,10 +3554,10 @@ const CAR = (() => {
       p.form = s ? s[0] : 0; p.bform = s ? s[1] : 0; p.last = s ? s[2].map(String) : []; delete p.conf; delete p.dlast; }
   }
   function makeWorld(year) {
-    const W = { year, players: {}, gen: 0, rv: 14 };
+    const W = { year, players: {}, gen: 0, rv: 15 };
     for (const p of allPlayers()) {
       if (p.w || p.era !== 'M') continue;
-      const age = BIRTH[p.name] ? year - BIRTH[p.name] : estAge(p);
+      const by = BIRTH[p.name], age = by && year - by >= 15 && year - by <= 48 ? year - by : estAge(p); // a birth year that gives an impossible age is a bad record
       const pr = primary(p);
       const pot = age <= 23 ? Math.min(97, pr + 4 + Math.round(hash(p.name + 'pot') * 10)) : age <= 26 ? Math.min(96, pr + Math.round(hash(p.name + 'pot') * 4)) : pr;
       W.players[p.name] = { name: p.name, c: p.c, role: p.role, bat: p.bat, bowl: p.bowl, bt: p.bt, st: p.st, spec: p.spec || '', avail: p.avail, era: 'M',
@@ -3525,7 +3581,7 @@ const CAR = (() => {
     const age = 16 + Math.floor(R() * 3); // 0.8.5: new players arrive as Under-19s
     const tier = { IND: 2, AUS: 2, ENG: 2, SA: 0, NZ: 0, PAK: 0, SL: -2, WI: -2, BAN: -2, AFG: -2, ZIM: -6, IRE: -7, NED: -7 }[c] || 0;
     const cur = Math.round(54 + tier + R() * 14 + (R() < .15 ? 6 : 0));
-    const pot = clamp(Math.round(cur + 9 + tier * .5 + R() * 20 + (R() < .18 ? 9 : 0)), cur, 97);
+    const pot = clamp(Math.round(cur + 11 + tier * .5 + R() * 20 + (R() < .22 ? 10 : 0)), cur, 97); // 0.8.25: a little more top-end potential
     const spin = role === 'S' || (role === 'A' && R() < .4);
     const p = { name: nameFor(C, c), c, role, bt: spin ? 's' : 'p', st: pk(['n', 'n', 'x', 'a']), spec: '', avail: 'TO2', era: 'M',
       bat: role === 'P' || role === 'S' ? Math.round(8 + R() * 25) : cur, bowl: role === 'B' || role === 'W' ? Math.round(5 + R() * 25) : cur,
@@ -3535,12 +3591,22 @@ const CAR = (() => {
     if (typeof OV_TEAMS !== 'undefined' && OV_TEAMS[c]) p.ot = pk(Object.keys(OV_TEAMS[c]));
     C.world.players[p.name] = p; return p;
   }
-  function makeEmerging(C, c, star) {
+  function makeEmerging(C, c, star, role) { // star: 0 ordinary, 1 a real prospect, 2 a generational talent
     const p = makeYoungster(C, c); delete p.yth; p.age = 19 + Math.floor(R() * 4);
-    const lift = (star ? 9 : 3) + Math.round(R() * 4), main = primary(p);
-    if (p.role === 'P' || p.role === 'S') p.bowl += lift; else if (p.role === 'A') { p.bat += lift; p.bowl += lift; } else p.bat += lift;
-    p.pot = clamp(Math.max(p.pot, main + lift + (star ? 10 : 4) + Math.round(R() * 8)), primary(p), 97); p.em = star ? 2 : 1;
+    if (role && role !== p.role) { p.role = role; const cur = Math.max(p.bat, p.bowl); p.bt = role === 'S' || (role === 'A' && R() < .4) ? 's' : 'p';
+      p.bat = role === 'P' || role === 'S' ? Math.round(8 + R() * 25) : role === 'A' ? Math.round(cur - R() * 6) : cur; p.bowl = role === 'B' || role === 'W' ? Math.round(5 + R() * 25) : role === 'A' ? Math.round(cur - R() * 6) : cur; }
+    const lift = (star === 2 ? 16 : star ? 10 : 4) + Math.round(R() * 4), main = primary(p);
+    if (p.role === 'P' || p.role === 'S') p.bowl = Math.min(88, p.bowl + lift); else if (p.role === 'A') { p.bat = Math.min(86, p.bat + lift); p.bowl = Math.min(86, p.bowl + lift); } else p.bat = Math.min(88, p.bat + lift);
+    p.pot = clamp(Math.max(p.pot, primary(p) + (star === 2 ? 9 : star ? 8 : 4) + Math.round(R() * 7)), primary(p), 97); p.em = star ? 2 : 1;
     return p;
+  }
+  /* the year's players of 19 to 22: India gets sixteen with every role covered (four all-rounders, six bowlers), three real prospects and, most years, one generational talent */
+  const EM_IND = ['B', 'A', 'P', 'S', 'B', 'B', 'B', 'W', 'W', 'A', 'A', 'A', 'P', 'P', 'P', 'S'];
+  function emergingIntake(C, c) {
+    const out = [];
+    if (c === 'IND') EM_IND.forEach((r, i) => out.push(makeEmerging(C, c, i === 0 ? (R() < .7 ? 2 : 1) : i < 4 ? 1 : 0, r)));
+    else if (['AUS', 'ENG', 'SA', 'NZ', 'WI', 'SL', 'AFG', 'BAN', 'PAK'].includes(c)) for (let i = 0; i < 2; i++) out.push(makeEmerging(C, c, R() < .08 ? 2 : R() < .3 ? 1 : 0, pk(['B', 'A', 'A', 'P', 'P', 'S', 'W'])));
+    return out;
   }
   function makeDomestic(C, young) {
     const role = pk(['B', 'B', 'B', 'W', 'A', 'A', 'A', 'P', 'P', 'P', 'S', 'S']);
@@ -3557,16 +3623,18 @@ const CAR = (() => {
   }
   function develop(p) {
     const a = p.age; let d;
-    if (a <= 21) d = 2 + R() * 3.5; else if (a <= 24) d = .5 + R() * 3; else if (a <= 28) d = -1 + R() * 2.6; else if (a <= 31) d = -1.8 + R() * 2.4; else if (a <= 34) d = -3 + R() * 2.2 + (primary(p) >= 88 ? .8 : 0); else d = -4.5 - R() * 2 + (primary(p) >= 88 ? 1 : 0);
+    if (a <= 21) d = 3 + R() * 4; else if (a <= 24) d = 1.5 + R() * 3.5; // 0.8.25: was 2 to 5.5 and 0.5 to 3.5: prospects took too long to arrive
+    else if (0) d = 0; else if (a <= 28) d = -1 + R() * 2.6; else if (a <= 31) d = -1.8 + R() * 2.4; else if (a <= 34) d = -3 + R() * 2.2 + (primary(p) >= 88 ? .8 : 0); else d = -4.5 - R() * 2 + (primary(p) >= 88 ? 1 : 0);
     if (p.bt === 'p' && (p.role === 'P' || p.role === 'A') && a >= 30) d -= .8;
     if (p.role === 'S' && a >= 29) d += .8;
-    if (d > 0) d = Math.min(d, Math.max(0, p.pot - primary(p)) * .55 + .3);
+    if (d > 0) d = Math.min(d, Math.max(0, p.pot - primary(p)) * .65 + .4);
     const main = p.role === 'P' || p.role === 'S' ? ['bowl'] : p.role === 'A' ? ['bat', 'bowl'] : ['bat'];
     for (const k of ['bat', 'bowl']) { const dd = main.includes(k) ? d : d * .3 + (R() - .5); p[k] = clamp(Math.round((p[k] + dd) * 10) / 10, 5, 99); }
     p.form *= .3; p.bform *= .3;
   }
   function seasonRollover(C, nations) {
-    const W = C.world, news = { retired: [], fmtRet: [], debut: [], risers: [], fallers: [], youth: [] };
+    const W = C.world, news = { retired: [], fmtRet: [], debut: [], risers: [], fallers: [], youth: [], talks: [] };
+    const mineSq = C.mode === 'fr' && C.teams && C.teams[C.team] ? new Set(C.teams[C.team].squad.map(x => x.name)) : null; W.talks = [];
     for (const p of Object.values(W.players)) {
       if (p.retired) continue;
       const before = primary(p);
@@ -3576,7 +3644,10 @@ const CAR = (() => {
       if (after - before >= 3) news.risers.push([p.name, before, after]); if (after - before <= -3) news.fallers.push([p.name, before, after]);
       const pr = after;
       const elite = pr >= 85 ? .6 : 1;
-      if ((p.age >= 36 && R() < (p.age - 35) * .2 * elite) || (p.age >= 40 && R() < .8) || (p.age >= 42) || (pr < 58 && p.age >= 31 && R() < .25) || (pr < 50 && p.age >= 26 && !p.yth && R() < .3)) { p.retired = true; news.retired.push(p.name); } // 0.8.21: was 'under 52 at any age, half of them a year', written before the domestic and youth players existed
+      if (p.fin) { p.retired = true; p.retY = W.year; delete p.fin; news.retired.push(p.name); continue; } // agreed last year: this was his final season
+      if ((p.age >= 36 && R() < (p.age - 35) * .2 * elite) || (p.age >= 40 && R() < .8) || (p.age >= 42) || (pr < 58 && p.age >= 31 && R() < .25) || (pr < 50 && p.age >= 26 && !p.yth && R() < .3)) { // 0.8.25: one of yours who can still play tells you first; everyone else just goes
+        if (!p.fin && pr >= 72 && (C.mode === 'fr' ? mineSq && mineSq.has(p.name) : p.c === C.country)) { W.talks.push(p.name); news.talks.push(p.name); }
+        else { p.retired = true; p.retY = W.year; delete p.fin; news.retired.push(p.name); } }
       else if (p.age >= 33 && !p.dom && p.avail && p.avail.length >= 2 && R() < (p.age - 32) * .05) {
         const drop = p.avail.includes('2') && (p.age >= 34 || R() < .6) ? '2' : p.avail.includes('T') ? 'T' : null;
         if (drop) { p.avail = p.avail.replace(drop, ''); news.fmtRet.push([p.name, drop === '2' ? 'T20' : 'TEST']); }
@@ -3586,8 +3657,7 @@ const CAR = (() => {
       const n = c === 'IND' ? 7 : ['ZIM', 'IRE', 'NED'].includes(c) ? 3 : 4;
       for (let i = 0; i < n; i++) news.debut.push(makeYoungster(C, c).name);
       // 0.8.21: players of 19 to 22 breaking through, ready for selection and the auction at once; a few are the real thing
-      const e = c === 'IND' ? 16 : ['AUS', 'ENG', 'SA', 'NZ', 'WI', 'SL', 'AFG', 'BAN', 'PAK'].includes(c) ? 2 : 0;
-      for (let i = 0; i < e; i++) news.debut.push(makeEmerging(C, c, c === 'IND' ? i < 3 : R() < .25).name);
+      for (const q of emergingIntake(C, c)) news.debut.push(q.name);
     }
     W.year++;
     news.risers.sort((a, b) => (b[2] - b[1]) - (a[2] - a[1])); news.fallers.sort((a, b) => (a[2] - a[1]) - (b[2] - b[1]));
@@ -3654,6 +3724,49 @@ const CAR = (() => {
   }
   function nationPool(C, c, f, opts = {}) { return Object.values(C.world.players).filter(p => p.c === c && !p.retired && !p.dom && natOK(p)); }
   /* a player retired from a format can be asked to come back; the answer depends on age, form, how much the board backs you and the format */
+  /* ---- RETIREMENT TALKS (0.8.25): a player of yours who means to retire, or retired within the last year, can be talked to once ---- */
+  const TALK_OPT = { more: 'Play on for another year', managed: 'Play on with a managed workload', one: 'Play on in one format only', last: 'One final season, then a proper farewell' };
+  function talkWhy(p) { const h = retHash(p.name + '|talk'); return p.age >= 38 || (p.role === 'P' && p.age >= 34) ? 'body' : h < 45 ? 'family' : h < 75 ? 'body' : 'done2'; }
+  const TALK_WHY = { body: 'He says his body is telling him it is time.', family: 'He wants to be at home after years on the road.', done2: 'He feels he has done what he set out to do.' };
+  function talkOpts(C, p) { return C.mode === 'fr' ? ['more', 'last'] : ['more', 'managed', 'one', 'last']; }
+  function talkChance(C, p, opt) {
+    const a = p.age, pr = primary(p); let ch = a <= 35 ? .6 : a === 36 ? .5 : a === 37 ? .42 : a === 38 ? .36 : a === 39 ? .3 : a === 40 ? .24 : .16;
+    ch += pr >= 84 ? .18 : pr >= 78 ? .08 : 0; // a player still near his best is easier to keep ch += (p.form || 0) > 2 || (p.bform || 0) > 2 ? .08 : 0; ch += (C.job || 50) >= 70 ? .06 : (C.job || 50) < 40 ? -.1 : 0;
+    ch -= .12 * (p.stays || 0); if (p.retired) ch -= .06;
+    ch += { more: 0, managed: .22, one: .3, last: .25 }[opt] || 0;
+    return clamp(ch, .05, .92);
+  }
+  function talkList(C) {
+    const W = C.world, mine = p => C.mode === 'fr' ? C.teams[C.team].squad.some(x => x.name === p.name) || p.retT === C.team : p.c === C.country;
+    const row = p => ({ name: p.name, age: p.age, pr: Math.round(primary(p)), role: p.role, why: TALK_WHY[talkWhy(p)], opts: talkOpts(C, p) });
+    const want = (W.talks || []).map(n => W.players[n]).filter(p => p && !p.retired).map(row);
+    const back = Object.values(W.players).filter(p => p.retired && !p.gone && p.retY != null && p.retY >= W.year - 1 && primary(p) >= 72 && p.age <= 42 && mine(p) && !(W.called && W.called[p.name])).sort((a, b) => primary(b) - primary(a)).slice(0, 14).map(row);
+    return { want, back };
+  }
+  function talkDo(C, n, opt, f) {
+    const W = C.world, p = W.players[n]; if (!p) return { ok: false, text: '' };
+    const pending = (W.talks || []).includes(n), wasRetired = p.retired; if (!pending && !wasRetired) return { ok: false, text: '' };
+    W.talks = (W.talks || []).filter(x => x !== n); W.called = W.called || {}; W.called[n] = W.year; C.news = C.news || [];
+    const retire = () => { if (!p.retired) { p.retired = true; p.retY = W.year; if (C.mode === 'fr') p.retT = C.team; } talkStrip(C, n); };
+    if (opt === 'bye') { retire(); C.news.push(`${n} retires with your good wishes`); return { ok: true, bye: true, text: `${n} thanks you and retires.` }; }
+    if (R() >= talkChance(C, p, opt)) { retire(); C.news.push(`${n} listened, but ${wasRetired ? 'is staying retired' : 'has decided to retire'}`); return { ok: false, text: `${n} heard you out, but his mind is made up.` }; }
+    p.retired = false; p.stays = (p.stays || 0) + 1; delete p.retY;
+    if (opt === 'last') p.fin = 1;
+    if (opt === 'one' && f && FMT_KEY[f]) { p.avail = FMT_KEY[f]; }
+    if (opt === 'managed') { C.prom = C.prom || {}; for (const ff of ['TEST', 'ODI', 'T20']) if (!retiredFrom(p, ff)) C.prom[n + '|' + ff] = { t: 'managed', y: C.year, n: 0 }; }
+    const how = opt === 'one' ? ` in ${FMT_LONG[f] || 'one format'} only` : opt === 'managed' ? ' on a managed workload' : opt === 'last' ? ' for one final season' : ' for another year';
+    C.news.push(`${n} ${wasRetired ? 'comes out of retirement' : 'will play on'}${how} after talking to you`);
+    return { ok: true, text: `${n} agrees to ${wasRetired ? 'come back' : 'play on'}${how}.` };
+  }
+  function talkStrip(C, n) { // a retired player leaves your squads
+    if (C.squads) for (const f of Object.keys(C.squads)) C.squads[f] = (C.squads[f] || []).filter(x => x !== n);
+    if (C.teams) for (const T of Object.values(C.teams)) if (T.squad) T.squad = T.squad.filter(x => x.name !== n);
+  }
+  function talkSettle(C) { // anyone you have not spoken to by now retires
+    const W = C.world; if (!W.talks || !W.talks.length) return;
+    for (const n of W.talks) { const p = W.players[n]; if (!p || p.retired) continue; p.retired = true; p.retY = W.year; if (C.mode === 'fr') p.retT = C.team; talkStrip(C, n); (C.news = C.news || []).push(`${n} has retired`); }
+    W.talks = [];
+  }
   /* ---- COMEBACKS (0.8.12): every retired player has a reason, and the right offer can change his mind ---- */
   const RET_WHY = { body: 'His body: he stopped because the workload was too much.', family: 'Time at home: he wanted a break from touring.', snub: 'He felt pushed out by the selectors.', league: 'He chose franchise cricket over the international calendar.', done: 'He has nothing left to prove and is finished with this format.' };
   const RET_PITCH = { plain: 'Just ask him', managed: 'A managed workload', home: 'Home series only', place: 'A guaranteed place for three matches', cup: 'Only for the World Cup' };
@@ -4265,7 +4378,7 @@ const CAR = (() => {
     E[h] += K * (sc - ex); E[a] -= K * (sc - ex);
   }
   function recordResult(C, x, m) {
-    const { fx, mt } = x; pressSeen(C, m, C.country); promCheck(C, x, m);
+    const { fx, mt } = x; pressSeen(C, m, C.country); promCheck(C, x, m); if (m.teams.some(t => t.code === C.country)) talkSettle(C); // only your own match closes the talks: other sides' fixtures are recorded here too
     mt.res = summarize(m); mt.xis = m.teams.flatMap(t => t.xi.map(q => q.name));
     const per = applyStats(C, m, C.ss);
     for (const t of m.teams) healTeam(C, Object.values(C.world.players).filter(p => p.c === t.code && p.inj > 0 && !t.xi.some(q => q.name === p.name)).map(p => p.name));
@@ -4877,6 +4990,7 @@ const CAR = (() => {
     }
   }
   function applyRetention(C, keepNames) {
+    talkSettle(C); keepNames = keepNames.filter(n => !wp(C, n).retired);
     if (!C.sacked) aiTrades(C);
     const rules = retentionRules(C), T = C.teams[C.team], released = T.squad.filter(s => !keepNames.includes(s.name));
     C.released = released.map(s => s.name);
@@ -4892,7 +5006,7 @@ const CAR = (() => {
 
 
   /* save migration: bring existing careers up to the current roster (0.3.3 players and re-ratings) */
-  const RV = 14;
+  const RV = 15;
   const DELTA_V2 = { 'Travis Head': [2, 0], 'Cameron Green': [4, 4], 'Alex Carey': [4, 0], 'Josh Inglis': [2, 0], 'Scott Boland': [12, 3], 'Mitchell Marsh': [1, 2],
     'Tim David': [4, 0], 'Pat Cummins': [10, 0], 'Mitchell Starc': [12, 0], 'Josh Hazlewood': [6, 0], 'Nathan Lyon': [13, 0], 'Adam Zampa': [8, 0], 'Matthew Short': [2, 5],
     'Jake Fraser-McGurk': [2, 0], 'Sam Konstas': [1, 0], 'Beau Webster': [2, 2], 'Matt Renshaw': [2, 0], 'Jake Weatherald': [3, 0], 'Mitchell Owen': [3, 2],
@@ -4973,7 +5087,18 @@ const CAR = (() => {
       const F = C.mode === 'fr' ? C : C._frRef;
       if (back && F) (F.news = F.news || []).push(`${back} young players who had been retired too early by an older version are back in the game`);
     }
-    if (rv < 14) { // 0.8.21 and 0.8.22: an auction built from the old, short pool is rebuilt or topped up
+    if (rv < 15) { // 0.8.25
+      for (const p of Object.values(W.players)) {
+        if (!p.gen && (p.age == null || p.age < 15)) p.age = estAge(p);                      // the one-year-old
+        if (p.retired && p.retY == null) p.retY = W.year;                                    // recently retired players can be called this season
+        if (p.gen && !p.retired && p.age <= 25 && p.pot) {                                   // better created players, in saves too: the more gifted half step up now and can go further
+          const gift = p.pot - primary(p); if (gift >= 8 || p.pot >= 80) { const up = 3 + (retHash(p.name + '|up') % 4), main = p.role === 'P' || p.role === 'S' ? ['bowl'] : p.role === 'A' ? ['bat', 'bowl'] : ['bat'];
+            for (const k of main) p[k] = clamp(Math.round(p[k] + up), 5, 90); p.pot = clamp(p.pot + 5, primary(p), 97); delete p._v; } }
+      }
+      const F = C.mode === 'fr' ? C : C._frRef;
+      { try { const H = F || C; for (const [r, st] of [['A', 2], ['A', 1], ['A', 0], ['A', 0], ['P', 2], ['P', 1], ['S', 1], ['B', 1]]) makeEmerging(H, 'IND', st, r); } catch (e) {} } // this year's missing prospects, all-rounders first
+    }
+    if (rv < 15) { // 0.8.21, 0.8.22, 0.8.25: an auction built from an older pool is rebuilt or topped up
       const F = C.mode === 'fr' ? C : C._frRef;
       if (F && F.phase === 'auction' && F.au && !F.au.real) { try {
         const old = F.au, fresh0 = !(old.sold || []).length && !(old.unsold || []).length && old.si === 0 && old.li <= 1;
@@ -5011,7 +5136,7 @@ const CAR = (() => {
   /* Under-19 players of one country, best prospects first */
   function youthList(C, c) { return Object.values(C.world.players).filter(p => p.yth && p.c === c && !p.retired).sort((a, b) => b.pot - a.pot || primary(b) - primary(a)); }
   return { tradeOpen, tradeState, tradeEval, tradeDo, tradeOfferDrop, tradeUntouch: trUntouch, TRADE_MAX, pressKnown, OV_COMPS, ovState: C => ovEnsure(C), ovLeaders, ovTeamOf, ovSeasonName, youthList, YOUTH_NAT, YOUTH_IPL, DOMC, domTeamOf, domState: C => domEnsure(C), domLeaders, domGroupTable, domSeasonName, setOppLevel, oppLevel: () => OPP_LV, styleOf, styleMul, exTeam, retPurse, megaSlab, retentionRules, retCost, capFor, megaYear, newDual, iplReady, dualYearEnd, migrate, requestPitch, domesticRound, NATIONS, WTC_NATIONS, FNAME, MONTH, FK, START_YEAR, primary, makeWorld, wp, bestXI, nationPool, autoSquadC, effP, teamStrength, xiObjects,
-    ensureFit, newNational, morale, captaincy, setCaptain, defaultCapt, returnChance, askReturn, retReason, retPitches, promOf, RET_WHY, RET_PITCH, RET_CAP, askedThisYear, advance, userMatch, recordResult, rankings, rankOf, wtcTable, seriesTally, groupTable, eventStage, seasonEnd, acceptOffer, allMatches, involves, avgRank, pitchFor,
+    ensureFit, newNational, morale, captaincy, setCaptain, defaultCapt, talkList, talkDo, talkChance, TALK_OPT, returnChance, askReturn, retReason, retPitches, promOf, RET_WHY, RET_PITCH, RET_CAP, askedThisYear, advance, userMatch, recordResult, rankings, rankOf, wtcTable, seriesTally, groupTable, eventStage, seasonEnd, acceptOffer, allMatches, involves, avgRank, pitchFor,
     tossAndBat, newFranchise, frAdvance, frUserMatch, frRecord, frTable, frSeasonEnd, applyRetention, frAcceptOffer, frCaps, frTeamOf, value, basePrice, userBid, userPass, userCanBid, autoUserBid, skipSet, isOverseas, frStage, simToEnd, summarize, inc, starPow, setName, reserveFor, userBlocked, skipBlocked, bidUpTo, runToTarget, runShortlist };
 })();
 
@@ -5844,11 +5969,32 @@ function natHub() {
   const tabs = { next: 'Next', fix: 'Fixtures', squads: 'Squads', players: 'Players', ranks: 'Rankings', news: 'News' }; if (C.country === 'IND' || (typeof OV_TEAMS !== 'undefined' && OV_TEAMS[C.country])) tabs.dom = 'Domestic'; tabs.youth = 'Youth';
   return `<div class="wrap hub"><div class="spread"><button class="back" data-act="go" data-s="home">‹ Home</button><span class="muted">${C.year} season <button class="btn small ghost svb" data-act="openSlots" data-v="save">Save</button></span></div>
   ${dualBar()}<h2 style="border-left:6px solid ${NAT[C.country].c1};padding-left:10px">${esc(NAT[C.country].name)}</h2>
-  ${meter(C.job)}${moraleStrip(C, ['TEST', 'ODI', 'T20'])}
+  ${meter(C.job)}${moraleStrip(C, ['TEST', 'ODI', 'T20'])}${talkBanner()}
   <div class="seg sm tabs">${Object.entries(tabs).map(([k, n]) => `<button class="${t === k ? 'on' : ''}" data-act="htab" data-v="${k}">${n}</button>`).join('')}</div>
   <div class="tbody tb-${t}">${({ next: natNext, fix: natFixtures, squads: natSquads, players: natPlayers, ranks: natRanks, news: natNews, dom: () => C.country === 'IND' ? domTab() : ovTab(C.country), youth: () => youthTab(C.country) }[t] || natNext)(x)}</div></div>`;
 }
 SCREENS.natHub = natHub;
+/* ---- retirement talks (0.8.25) ---- */
+function talkBanner() {
+  const C = S.C; if (!C || !C.world) return ''; const t = CAR.talkList(C), w = t.want.length, b = t.back.length; if (!w && !b) return '';
+  return `<button class="btn center ${w ? 'primary' : 'ghost'}" data-act="talksOpen" style="margin:8px 0">${w ? `${w} player${w > 1 ? 's' : ''} want${w > 1 ? '' : 's'} to retire: talk to ${w > 1 ? 'them' : 'him'}` : `Talk to recently retired players (${b})`} ›</button>`;
+}
+SCREENS.talks = () => {
+  const C = S.C, t = CAR.talkList(C), odds = ch => ch >= .6 ? 'likely' : ch >= .38 ? '50-50' : ch >= .2 ? 'unlikely' : 'a long shot';
+  const card = (r, retired) => { const p = CW(r.name);
+    const btn = (o, f) => `<button class="btn small ${o === 'more' ? 'primary' : 'ghost'}" data-act="talkDo" data-n="${esc(r.name)}" data-o="${o}"${f ? ` data-f="${f}"` : ''}>${o === 'one' ? `${fmtName(f)} only` : CAR.TALK_OPT[o]} · ${odds(CAR.talkChance(C, p, o))}</button>`;
+    return `<div class="card"><div class="t"><b>${esc(r.name)}</b> · ${r.age} · rated ${r.pr}</div><div class="d">${retired ? 'Retired. ' : ''}${r.why}</div>
+     <div class="talkb">${r.opts.filter(o => o !== 'one').map(o => btn(o)).join('')}${r.opts.includes('one') ? ['TEST', 'ODI', 'T20'].map(f => btn('one', f)).join('') : ''}${retired ? '' : `<button class="btn small ghost" data-act="talkDo" data-n="${esc(r.name)}" data-o="bye">Wish him well</button>`}</div></div>`; };
+  return `<div class="wrap"><button class="back" data-act="go" data-s="${C.mode === 'fr' ? 'frHub' : 'natHub'}">‹ Back</button><h2>Retirement talks</h2>
+   <div class="sub">You get one conversation with each player, so pick the offer that suits him. ${C.mode === 'fr' ? 'Anyone you have not spoken to retires when you confirm your retentions.' : 'Anyone you have not spoken to retires after your next match.'} A final season ends with his retirement; a managed workload and a single format are promises you have to keep.</div>
+   ${t.want.length ? `<h3>Want to retire</h3>${t.want.map(r => card(r, false)).join('')}` : ''}
+   ${t.back.length ? `<h3>Retired in the last year</h3>${t.back.map(r => card(r, true)).join('')}` : ''}
+   ${!t.want.length && !t.back.length ? '<div class="note">Nobody to talk to right now.</div>' : ''}</div>`;
+};
+Object.assign(ACT, {
+  talksOpen: () => { S.screen = 'talks'; render(); window.scrollTo(0, 0); },
+  talkDo: d => { const C = S.C, r = CAR.talkDo(C, d.n, d.o, d.f); S.keepFor = null; saveCareer(); toast(r.text || 'Done', 'm'); const y = window.scrollY; render(); window.scrollTo(0, y); },
+});
 /* ---- county, state and provincial cricket (England, Australia, South Africa) ---- */
 function ovTab(c) {
   const C = S.C, d = CAR.ovState(C), defs = CAR.OV_COMPS.filter(x => x.c === c); if (!d || !defs.length) return '<div class="sub">No domestic data.</div>';
@@ -6114,7 +6260,7 @@ SCREENS.natReview = () => {
   r.news = r.news || { retired: [], fmtRet: [], debut: [], risers: [], fallers: [] };
   if (!me) r.news.debut = r.news.debut.filter(n => C.world.players[n].c === 'IND').sort((a, b) => C.world.players[b].pot - C.world.players[a].pot).slice(0, 8);
   const N = r.news;
-  const anyNews = N.retired.length + (N.fmtRet || []).length + N.risers.length + N.fallers.length + N.debut.length > 0;
+  const anyNews = (N.talks || []).length + N.retired.length + (N.fmtRet || []).length + N.risers.length + N.fallers.length + N.debut.length > 0;
   return `<div class="wrap"><h2>${C.mode === 'fr' ? 'IPL ' : ''}${r.year} season review</h2>
    ${r.objectives.map(o => `<div class="obj ${o.status}">${o.status === 'met' ? '✓' : '✕'} ${esc(o.text)}</div>`).join('')}
    <div class="card"><div class="d">${C.mode === 'fr' ? 'Owner' : 'Board'} confidence ${Math.round(r.jobBefore)} → <b>${Math.round(r.jobAfter)}</b></div>
@@ -6123,6 +6269,7 @@ SCREENS.natReview = () => {
    ${r.caps ? `<div class="d">Orange Cap: ${esc(r.caps.orange[0].n)} (${r.caps.orange[0].r}) · Purple Cap: ${esc(r.caps.purple[0].n)} (${r.caps.purple[0].w})</div>` : ''}</div>
    ${r.squadChanges ? `<h3>Squad changes</h3>${r.squadChanges.map(s => `<div class="newsl">${esc(s)}</div>`).join('')}` : ''}
    ${anyNews ? '<h3>Player news</h3>' : ''}
+   ${(N.talks || []).map(n => `<div class="newsl"><b>${esc(n)}</b> wants to retire: you can talk to him first</div>`).join('')}
    ${N.retired.filter(mine).slice(0, 12).map(n => `<div class="newsl">Retired: ${esc(n)}</div>`).join('')}
    ${(r.iplRet || []).length ? `<div class="newsl">Retired from the IPL: ${r.iplRet.map(esc).join(', ')}</div>` : ''}
    ${(N.fmtRet || []).filter(([n]) => mine(n)).slice(0, 8).map(([n, f]) => `<div class="newsl">Retired from ${FMT_LONG[f]}: ${esc(n)} <small>(you can still ask him back)</small></div>`).join('')}
@@ -6376,7 +6523,7 @@ SCREENS.retention = () => {
    <div class="fx2"><div class="spread"><span>Salary cap</span><b>${cr(R.cap)}</b></div><div class="spread"><span>${R.kind === 'mega' ? 'Retention cost' : 'Kept salaries'}</span><b>${cr(cost)}</b></div><div class="spread"><span>Purse for the auction</span><b style="color:${purse < 5 ? '#ff9f9f' : '#7ee0b8'}">${cr(purse)}</b></div><div class="spread"><span>Squad</span><b>${S.keep.length}/25 · overseas ${os}/8</b></div></div>
    <div class="plist">${T.squad.slice().sort((a, b) => b.price - a.price).map(s => { const on = S.keep.includes(s.name), i = order(s.name); return `<div class="prow tap${on ? ' in' : ''}" data-act="keepT" data-n="${esc(s.name)}"><span class="ck">${on ? '✓' : ''}</span>${cPlayerRow(CW(s.name), 'T20', `<span class="fg sal"><b>${R.kind === 'mega' ? (on ? cr(CAR.megaSlab(C, S.keep, s.name)) : '—') : cr(s.price)}</b><small>worth ~${cr(CAR.value(CW(s.name)))}</small></span>`, { os: true })}</div>`; }).join('')}
    </div>
-   ${CAR.tradeOpen(C) ? `<button class="btn center ghost" data-act="go" data-s="frTrade">Trading window${CAR.tradeState(C).offers.length ? ` · ${CAR.tradeState(C).offers.length} offer${CAR.tradeState(C).offers.length > 1 ? 's' : ''} for you` : ''} ›</button>` : ''}
+   ${talkBanner()}${CAR.tradeOpen(C) ? `<button class="btn center ghost" data-act="go" data-s="frTrade">Trading window${CAR.tradeState(C).offers.length ? ` · ${CAR.tradeState(C).offers.length} offer${CAR.tradeState(C).offers.length > 1 ? 's' : ''} for you` : ''} ›</button>` : ''}
    <div class="ctabar"><span><b>${S.keep.length}</b> kept · ${cr(purse)}</span><button class="btn primary" data-act="keepDone" ${purse < 0 || os > 8 ? 'disabled' : ''}>Confirm → auction</button></div></div>`;
 };
 
@@ -6484,6 +6631,7 @@ window.__androidBack = () => {
   const sc = S.screen;
   if (sc === 'sqHist') { S.screen = 'natHub'; render(); return; }
   if (sc === 'frTrade') { S.screen = 'frHub'; render(); return; }
+  if (sc === 'talks') { S.screen = S.C && S.C.mode === 'fr' ? 'frHub' : 'natHub'; render(); return; }
   if (sc === 'natAsk') { S.screen = 'natSquad'; render(); return; }
   if (['natSquad', 'natPool', 'cXI', 'player'].includes(sc)) { S.screen = sc === 'natPool' ? 'natSquad' : S.C && S.C.mode === 'fr' ? 'frHub' : 'natHub'; render(); return; }
   if (['natHub', 'frHub', 'auction', 'natNew', 'frNew', 'natReview'].includes(sc)) { saveCareer(); S.screen = 'home'; render(); return; }
