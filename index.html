@@ -40,6 +40,7 @@ input[type=checkbox]{width:22px;height:22px;accent-color:#ffcf40}
 .prow.dis{opacity:.45}.row2{display:flex;gap:8px;margin-top:10px}.row2 .btn{flex:1}
 small.plus{color:#7fd18b;font-weight:600}
 .talkb{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.talkb .btn{flex:1 1 46%}
+.ver{text-align:center;color:#6b7785;font-size:12px;margin:18px 0 6px}
 .autoh{font-weight:500;color:#8b97a5;font-size:12px;margin-left:6px}
 .toggle{display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid #232d39;gap:10px}
 .toggle.sm{padding:8px 0 0;border:0;font-size:13px;color:#8d98a6}
@@ -5147,6 +5148,7 @@ const CAR = (() => {
 })();
 
 
+const APP_VERSION = '0.8.27';
 /* Boundary Rush Manager — UI */
 const $ = s => document.querySelector(s);
 const SAVE = 'brManager.v1';
@@ -5281,6 +5283,7 @@ function home() {
   <div class="mgrid"><button class="lrow" data-act="openSlots" data-v="load"><span class="cico">${ICON.folder}</span><span class="cb"><b>Load game</b><small>Six save slots for careers and matches</small></span><span class="chev">›</span></button>
   <button class="lrow" data-act="go" data-s="redit"><span class="cico">${ICON.sliders}</span><span class="cb"><b>Player ratings</b><small>Change any player's batting, bowling, role and style</small></span><span class="chev">›</span></button></div>
   <div class="toggle"><span>Ball-by-ball animation</span><div class="seg" style="width:200px">${['Off', 'Fast', 'Slow'].map((n, i) => `<button class="${S.speed === i ? 'on' : ''}" data-act="speed" data-v="${i}">${n}</button>`).join('')}</div></div>
+  <div class="ver">Version ${typeof APP_VERSION !== 'undefined' ? APP_VERSION : 'dev'}</div>
   </div>`;
 }
 function teamOptions(sel) {
@@ -6686,7 +6689,7 @@ SCREENS.slots = () => {
 /* ---- move saves between devices (iPad web app <-> Android app) ---- */
 const IS_WV = /; wv\)/.test(navigator.userAgent || ''); // Android WebView: no downloads or share sheet
 function transferHtml() {
-  return `<h3>Move saves between devices</h3><div class="card"><div class="d">Export a slot from one device and import it on another: the Android app, an iPad, or any browser. Save your career to a slot first. Imports go into the first empty slot.</div>
+  return `<div class="ver">Version ${typeof APP_VERSION !== 'undefined' ? APP_VERSION : 'dev'} · saves made in a newer version may not open in an older one</div><h3>Move saves between devices</h3><div class="card"><div class="d">Export a slot from one device and import it on another: the Android app, an iPad, or any browser. Save your career to a slot first. Imports go into the first empty slot.</div>
    ${S.exportCode ? `<label class="f" for="expCode">Save code: copy all of it</label><textarea id="expCode" class="code" readonly>${esc(S.exportCode)}</textarea><div class="row"><button class="btn small primary" data-act="copyCode">Copy code</button><button class="btn small ghost" data-act="closeCode">Done</button></div>` : ''}
    <div class="row" style="margin-top:10px"><label class="btn small primary filebtn">Import save file<input type="file" accept=".brsave,.json,.txt,application/json,text/plain" data-imp="1"></label><button class="btn small ghost" data-act="pasteOpen">${S.pasteOpen ? 'Hide' : 'Paste a save code'}</button></div>
    ${S.pasteOpen ? `<label class="f" for="impCode">Paste the save code</label><textarea id="impCode" class="code" placeholder="Paste here"></textarea><button class="btn small primary" data-act="importCode">Import</button>` : ''}</div>`;
